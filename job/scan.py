@@ -86,8 +86,8 @@ PIVOT_BARS = 2
 # Candles averaged to measure how much a market normally moves.
 ATR_LENGTH = 14
 
-# The ± for "equal" is this much of the market's 1H ATR.
-TOLERANCE_MULTIPLIER = 0.4
+# The ± for "equal" is this much of the ATR of the level's own timeframe.
+TOLERANCE_MULTIPLIER = 0.2
 
 # A level needs this many touches, at least this many candles apart.
 MIN_TOUCHES = 2
@@ -277,7 +277,7 @@ def round_half_up(number):
 
 
 def auto_tolerance(atr, unit_size, multiplier=TOLERANCE_MULTIPLIER):
-    """Turn a market's 1H ATR into its ±, as a price distance in tidy units."""
+    """Turn a timeframe's ATR into its ±, as a price distance in tidy units."""
     units = multiplier * atr / unit_size
     if units >= 20:
         units = round_half_up(units / 5) * 5

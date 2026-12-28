@@ -107,7 +107,7 @@ Load stored candles, fetch new ones, join, check, do the maths, save.
 - If a market's data fails the check, that market is skipped and its old levels stay. It is marked stale.
 - Saving happens once, at the end of the run.
 - The maths runs once per market per timeframe: 100 small calculations per scan (25 markets x 4 timeframes). The first version redoes all 100 every run.
-- ATR and the ± are worked out once per market, from 1H candles. Not per timeframe.
+- ATR and the ± are worked out per market per timeframe, from that timeframe's own candles. Changed 2026-12-28. Before, it was once per market from 1H candles.
 - `level_state` is rechecked every run on every timeframe.
 - Each timeframe has its own pivots. A 4H level is made only of 4H pivots.
 - First run fetches the history: about 5 days of 15m, 60 days of 1H, a year of daily. Later runs fetch only recent candles with a small overlap.
@@ -121,8 +121,8 @@ yfinance limits: 15m history goes back about 60 days, 1h about 730 days.
 
 | Rule | Value now | Notes |
 |---|---|---|
-| Swing pivot | 3 bars each side, closed bars only | Make it a setting. The backtest should compare 2 and 3 |
-| ± (tolerance) | 0.4 x the market's 1H ATR, rounded to the market's unit | Make 0.4 a setting. 45 handles may be too wide on NQ |
+| Swing pivot | 2 bars each side, closed bars only | Setting `PIVOT_BARS`. Edwin chose 2 on 2026-12-28. The backtest should compare 2 and 3 |
+| ± (tolerance) | 0.2 x the ATR of the level's own timeframe, rounded to the market's unit | Setting `TOLERANCE_MULTIPLIER`. Changed 2026-12-28 from 0.4 x the 1H ATR, which was about 9 times wider on 15m than the common TradingView rule (LuxAlgo: 0.1 x ATR(200) of the chart's timeframe) |
 | Grouping | Pivots within ± of each other, at least 3 bars apart, with no price beyond the level between touches | |
 | Minimum touches | 2 | More touches raise the score only |
 | States | untouched, tapped, swept, broken | Exact definitions are open (section 15) |
@@ -165,6 +165,7 @@ Later tables: `watchlists` (user, market), `alert_rules` (user, market, timefram
 - The "unique by" columns are what make the script safe to run twice.
 - A level keeps one row for its whole life and is updated in place.
 - `market_status` lets the board show a stale market honestly.
+- The ± is now per timeframe, so it is stored on each level ("± used"). The 1H ATR and current ± columns in `market_status` are unused for now.
 - `pivots` is optional. It only matters if the ± stepper is added to the board.
 - Only the script writes. The board reads `levels` and `market_status`, plus `candles` for one market when a row is clicked.
 - Rough size: about 3,000 new candle rows a day (an estimate), well inside Supabase's free 500 MB.
@@ -258,8 +259,8 @@ Edwin does not need to read the frontend. Do not redesign it.
 2. Whether tapped levels stay on the board.
 3. Where the Touches part of the score tops out (for example full marks at 5 touches).
 4. The formulas for the four score parts, and the weights. Edwin's idea for the ranking is "cleanest structure".
-5. The 0.4 multiplier in the ± rule.
-6. Pivot bars each side: 2 or 3.
+5. The multiplier in the ± rule. Set to 0.2 x the own-timeframe ATR for now (2026-12-28). The backtest may change it.
+6. Pivot bars each side: 2 or 3. Set to 2 for now (2026-12-28). The backtest should compare them.
 7. The full list of 25 markets with their Yahoo tickers. The saved board's source has the market names; the tickers need confirming.
 8. Does v1 ship with auto ± only, or with the ± stepper on the board? Suggested: auto only, and store pivots so the stepper can be added later.
 9. Where the paywall goes. Edwin's idea: free for 3 markets, $5 a month for all 25. Suggested instead: whole board free, $5 for alerts and saved setups.

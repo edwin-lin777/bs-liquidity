@@ -164,8 +164,8 @@ def test_atr_of_no_candles_is_empty():
 
 # ---------- auto_tolerance ----------
 
-def test_tolerance_setting_is_point_four():
-    assert TOLERANCE_MULTIPLIER == 0.4
+def test_tolerance_setting_is_point_two():
+    assert TOLERANCE_MULTIPLIER == 0.2
 
 
 def test_round_half_up():
@@ -173,18 +173,20 @@ def test_round_half_up():
 
 
 def test_tolerance_of_twenty_units_or_more_rounds_to_five():
-    # NQ: 0.4 x 108.94 = 43.6 handles
-    assert auto_tolerance(108.94, 1) == 45
+    # NQ 1H: 0.2 x 108.94 = 21.8 handles
+    assert auto_tolerance(108.94, 1) == 20
 
 
 def test_tolerance_between_five_and_twenty_rounds_to_whole_units():
-    # ES: 0.4 x 15.471 = 6.2 handles
-    assert auto_tolerance(15.471, 1) == 6
+    # NQ 15m: 0.2 x 51.2 = 10.2 handles
+    assert auto_tolerance(51.2, 1) == 10
 
 
 def test_tolerance_under_five_rounds_to_half_units():
-    # 0.4 x 5.75 = 2.3 units
-    assert auto_tolerance(5.75, 1) == 2.5
+    # ES 1H: 0.2 x 15.471 = 3.1 handles
+    assert auto_tolerance(15.471, 1) == 3
+    # 0.2 x 11.5 = 2.3 handles
+    assert auto_tolerance(11.5, 1) == 2.5
 
 
 def test_tolerance_is_never_under_one_unit():
@@ -192,15 +194,15 @@ def test_tolerance_is_never_under_one_unit():
 
 
 def test_tolerance_in_pips():
-    # EURUSD: 0.4 x 10.175 pips = 4.1 pips
-    assert auto_tolerance(0.0010175, 0.0001) == pytest.approx(0.0004)
-    # USDJPY: 0.4 x 17.262 pips = 6.9 pips
-    assert auto_tolerance(0.17262, 0.01) == pytest.approx(0.07)
+    # EURUSD 1H: 0.2 x 10.175 pips = 2.0 pips
+    assert auto_tolerance(0.0010175, 0.0001) == pytest.approx(0.0002)
+    # USDJPY 1H: 0.2 x 17.262 pips = 3.5 pips
+    assert auto_tolerance(0.17262, 0.01) == pytest.approx(0.035)
 
 
 def test_tolerance_with_another_multiplier():
-    # 0.25 x 108.94 = 27.2 handles
-    assert auto_tolerance(108.94, 1, multiplier=0.25) == 25
+    # 0.4 x 108.94 = 43.6 handles
+    assert auto_tolerance(108.94, 1, multiplier=0.4) == 45
 
 
 # ---------- group_levels ----------
