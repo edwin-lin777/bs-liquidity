@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
 import {
@@ -425,10 +426,10 @@ export default function Board({
   return (
     <div className="ap">
       <header className="tb">
-        <span className="word">
+        <Link className="word" href="/">
           <Logo size={28} />
           <span>BS Liquidity</span>
-        </span>
+        </Link>
         <label className="srch">
           <SearchIcon />
           <input

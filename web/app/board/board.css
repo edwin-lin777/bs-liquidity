@@ -1,5 +1,10 @@
 /* Copied from design/board.html. Nested under .ap so the short class names cannot reach other pages. */
+
+/* Landing to board: a plain quarter-second fade, as chosen on 2026-11-24. */
+@keyframes board-in { from { opacity: 0; } }
+
 .ap {
+  animation: board-in .24s ease-out;
   --bg: #f9f9fb; --panel: #fff; --row: #f0f0f3; --sel: #e8e8ec; --line: #d9d9e0; --ink: #1c2024; --mut: #60646c; --dim: #b9bbc6; --eqh: #ab6400; --eql: #0d74ce; --eqhFill: #ffc53d; --eqlFill: #0090ff; --hiBg: #fff7c2; --loBg: #e6f4fe; --hiInk: #4f3422; --loInk: #113264; --num: var(--font-geist-mono), monospace;
   background: var(--bg); color: var(--ink); font-family: var(--font-geist-sans), system-ui, sans-serif; font-size: 14px; padding-bottom: 24px;
   /* Tailwind's reset sets 1.5 for the whole site. The design was drawn with the browser default. */
@@ -62,5 +67,5 @@
   .pr2 { display: grid; grid-template-columns: 1fr 96px 54px; gap: 6px; align-items: center; height: 38px; font-weight: 500; }
   .pr2 em { font: 500 13px var(--num); text-align: center; } .pr2 em.au { color: var(--mut); } .pr2 small { font-size: 12px; color: var(--mut); }
   .done { all: unset; cursor: pointer; text-align: center; margin-top: 6px; padding: 10px; border-radius: 999px; background: var(--ink); color: #fff; font-weight: 600; font-size: 13px; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { animation: none; * { transition: none !important; animation: none !important; } }
 }
