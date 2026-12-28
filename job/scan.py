@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import sys
@@ -10,34 +11,35 @@ from dotenv import load_dotenv
 from supabase import create_client
 from yfinance.exceptions import YFDataException, YFRateLimitError
 
-# symbol, name, group, Yahoo ticker, TradingView symbol, unit, decimals
+# symbol, name, group, Yahoo ticker, TradingView symbol, unit, decimals,
+# and what one unit is worth in price (one pip, one handle)
 MARKETS = [
-    ("EURUSD", "Euro / US Dollar", "Forex", "EURUSD=X", "OANDA:EURUSD", "pips", 5),
-    ("GBPUSD", "British Pound / US Dollar", "Forex", "GBPUSD=X", "OANDA:GBPUSD", "pips", 5),
-    ("USDJPY", "US Dollar / Japanese Yen", "Forex", "USDJPY=X", "OANDA:USDJPY", "pips", 3),
-    ("USDCHF", "US Dollar / Swiss Franc", "Forex", "USDCHF=X", "OANDA:USDCHF", "pips", 5),
-    ("AUDUSD", "Australian Dollar / US Dollar", "Forex", "AUDUSD=X", "OANDA:AUDUSD", "pips", 5),
-    ("USDCAD", "US Dollar / Canadian Dollar", "Forex", "USDCAD=X", "OANDA:USDCAD", "pips", 5),
-    ("NZDUSD", "New Zealand Dollar / US Dollar", "Forex", "NZDUSD=X", "OANDA:NZDUSD", "pips", 5),
-    ("EURGBP", "Euro / British Pound", "Crosses", "EURGBP=X", "OANDA:EURGBP", "pips", 5),
-    ("EURJPY", "Euro / Japanese Yen", "Crosses", "EURJPY=X", "OANDA:EURJPY", "pips", 3),
-    ("GBPJPY", "British Pound / Japanese Yen", "Crosses", "GBPJPY=X", "OANDA:GBPJPY", "pips", 3),
-    ("AUDJPY", "Australian Dollar / Japanese Yen", "Crosses", "AUDJPY=X", "OANDA:AUDJPY", "pips", 3),
-    ("EURAUD", "Euro / Australian Dollar", "Crosses", "EURAUD=X", "OANDA:EURAUD", "pips", 5),
-    ("CADJPY", "Canadian Dollar / Japanese Yen", "Crosses", "CADJPY=X", "OANDA:CADJPY", "pips", 3),
-    ("NQ", "Nasdaq 100", "Indices", "NQ=F", "CME_MINI:NQ1!", "handles", 2),
-    ("ES", "S&P 500", "Indices", "ES=F", "CME_MINI:ES1!", "handles", 2),
-    ("YM", "Dow Jones", "Indices", "YM=F", "CBOT_MINI:YM1!", "handles", 0),
-    ("RTY", "Russell 2000", "Indices", "RTY=F", "CME_MINI:RTY1!", "handles", 1),
+    ("EURUSD", "Euro / US Dollar", "Forex", "EURUSD=X", "OANDA:EURUSD", "pips", 5, 0.0001),
+    ("GBPUSD", "British Pound / US Dollar", "Forex", "GBPUSD=X", "OANDA:GBPUSD", "pips", 5, 0.0001),
+    ("USDJPY", "US Dollar / Japanese Yen", "Forex", "USDJPY=X", "OANDA:USDJPY", "pips", 3, 0.01),
+    ("USDCHF", "US Dollar / Swiss Franc", "Forex", "USDCHF=X", "OANDA:USDCHF", "pips", 5, 0.0001),
+    ("AUDUSD", "Australian Dollar / US Dollar", "Forex", "AUDUSD=X", "OANDA:AUDUSD", "pips", 5, 0.0001),
+    ("USDCAD", "US Dollar / Canadian Dollar", "Forex", "USDCAD=X", "OANDA:USDCAD", "pips", 5, 0.0001),
+    ("NZDUSD", "New Zealand Dollar / US Dollar", "Forex", "NZDUSD=X", "OANDA:NZDUSD", "pips", 5, 0.0001),
+    ("EURGBP", "Euro / British Pound", "Crosses", "EURGBP=X", "OANDA:EURGBP", "pips", 5, 0.0001),
+    ("EURJPY", "Euro / Japanese Yen", "Crosses", "EURJPY=X", "OANDA:EURJPY", "pips", 3, 0.01),
+    ("GBPJPY", "British Pound / Japanese Yen", "Crosses", "GBPJPY=X", "OANDA:GBPJPY", "pips", 3, 0.01),
+    ("AUDJPY", "Australian Dollar / Japanese Yen", "Crosses", "AUDJPY=X", "OANDA:AUDJPY", "pips", 3, 0.01),
+    ("EURAUD", "Euro / Australian Dollar", "Crosses", "EURAUD=X", "OANDA:EURAUD", "pips", 5, 0.0001),
+    ("CADJPY", "Canadian Dollar / Japanese Yen", "Crosses", "CADJPY=X", "OANDA:CADJPY", "pips", 3, 0.01),
+    ("NQ", "Nasdaq 100", "Indices", "NQ=F", "CME_MINI:NQ1!", "handles", 2, 1),
+    ("ES", "S&P 500", "Indices", "ES=F", "CME_MINI:ES1!", "handles", 2, 1),
+    ("YM", "Dow Jones", "Indices", "YM=F", "CBOT_MINI:YM1!", "handles", 0, 1),
+    ("RTY", "Russell 2000", "Indices", "RTY=F", "CME_MINI:RTY1!", "handles", 1, 1),
     # Yahoo has the DAX index, not the future. Test only.
-    ("FDAX", "DAX", "Indices", "^GDAXI", "EUREX:FDAX1!", "handles", 1),
-    ("GC", "Gold", "Commodities", "GC=F", "COMEX:GC1!", "ticks", 1),
-    ("SI", "Silver", "Commodities", "SI=F", "COMEX:SI1!", "ticks", 2),
-    ("CL", "Crude Oil", "Commodities", "CL=F", "NYMEX:CL1!", "ticks", 2),
-    ("NG", "Natural Gas", "Commodities", "NG=F", "NYMEX:NG1!", "ticks", 3),
-    ("BTC", "Bitcoin", "Crypto", "BTC-USD", "BINANCE:BTCUSDT", "dollars", 0),
-    ("ETH", "Ethereum", "Crypto", "ETH-USD", "BINANCE:ETHUSDT", "dollars", 1),
-    ("SOL", "Solana", "Crypto", "SOL-USD", "BINANCE:SOLUSDT", "dollars", 2),
+    ("FDAX", "DAX", "Indices", "^GDAXI", "EUREX:FDAX1!", "handles", 1, 1),
+    ("GC", "Gold", "Commodities", "GC=F", "COMEX:GC1!", "ticks", 1, 1),
+    ("SI", "Silver", "Commodities", "SI=F", "COMEX:SI1!", "ticks", 2, 0.1),
+    ("CL", "Crude Oil", "Commodities", "CL=F", "NYMEX:CL1!", "ticks", 2, 0.1),
+    ("NG", "Natural Gas", "Commodities", "NG=F", "NYMEX:NG1!", "ticks", 3, 0.01),
+    ("BTC", "Bitcoin", "Crypto", "BTC-USD", "BINANCE:BTCUSDT", "dollars", 0, 1),
+    ("ETH", "Ethereum", "Crypto", "ETH-USD", "BINANCE:ETHUSDT", "dollars", 1, 1),
+    ("SOL", "Solana", "Crypto", "SOL-USD", "BINANCE:SOLUSDT", "dollars", 2, 0.1),
 ]
 
 # How long one candle lasts. 4H is built from 1H, not fetched.
@@ -77,6 +79,25 @@ SAVE_CHUNK = 1000  # rows sent to Supabase per request
 
 # Markets in a row that hit an error before the run stops asking Yahoo.
 STOP_AFTER_ERRORS = 3
+
+# Candles each side that a swing high or low must beat.
+PIVOT_BARS = 2
+
+# Candles averaged to measure how much a market normally moves.
+ATR_LENGTH = 14
+
+# The ± for "equal" is this much of the market's 1H ATR.
+TOLERANCE_MULTIPLIER = 0.4
+
+# A level needs this many touches, at least this many candles apart.
+MIN_TOUCHES = 2
+MIN_BARS_BETWEEN_TOUCHES = 3
+
+# Score out of 100: how much each part counts, and how each part is graded.
+SCORE_WEIGHTS = {"touches": 0.35, "tightness": 0.25, "timeframe": 0.20, "rejection": 0.20}
+TOUCH_POINTS = {2: 45, 3: 72, 4: 88, 5: 100}  # 5 or more touches is full marks
+TIMEFRAME_POINTS = {"15m": 40, "1h": 60, "4h": 80, "1d": 100}
+FULL_REJECTION_ATRS = 2.5  # pulling this many ATRs away between touches is full marks
 
 MIN_CANDLES = 50
 
@@ -210,6 +231,153 @@ def check_candles(candles, timeframe, symbol, group, now):
         if time_without_weekends(closed, next_open, group) > max_gap:
             return f"gap: nothing from {closed:%Y-%m-%d %H:%M} to {next_open:%Y-%m-%d %H:%M}"
     return None
+
+
+def find_pivots(candles, bars=PIVOT_BARS):
+    """Find swing highs and swing lows. One row per pivot: time, side, price."""
+    highs = candles["high"].tolist()
+    lows = candles["low"].tolist()
+    pivots = []
+    for i in range(bars, len(candles) - bars):
+        before = slice(i - bars, i)
+        after = slice(i + 1, i + bars + 1)
+        # Beyond the candles before, level with or beyond the candles after,
+        # so a flat top counts once, on its first candle.
+        if highs[i] > max(highs[before]) and highs[i] >= max(highs[after]):
+            pivots.append({"time": candles.index[i], "side": "high", "price": highs[i]})
+        if lows[i] < min(lows[before]) and lows[i] <= min(lows[after]):
+            pivots.append({"time": candles.index[i], "side": "low", "price": lows[i]})
+    return pd.DataFrame(pivots, columns=["time", "side", "price"])
+
+
+def compute_atr(candles, length=ATR_LENGTH):
+    """Average true range, one value per candle. Wilder's smoothing, like TradingView."""
+    highs = candles["high"].tolist()
+    lows = candles["low"].tolist()
+    closes = candles["close"].tolist()
+    atr = []
+    total = 0
+    for i in range(len(candles)):
+        true_range = highs[i] - lows[i]
+        if i > 0:
+            # A jump from the last close counts as movement too.
+            last_close = closes[i - 1]
+            true_range = max(true_range, abs(highs[i] - last_close), abs(lows[i] - last_close))
+        if i < length:
+            total += true_range
+            atr.append(total / (i + 1))  # plain average until there are enough candles
+        else:
+            atr.append((atr[-1] * (length - 1) + true_range) / length)
+    return pd.Series(atr, index=candles.index, name="atr", dtype=float)
+
+
+def round_half_up(number):
+    """Round 2.5 to 3, like the saved board does. Python's own round() gives 2."""
+    return math.floor(number + 0.5)
+
+
+def auto_tolerance(atr, unit_size, multiplier=TOLERANCE_MULTIPLIER):
+    """Turn a market's 1H ATR into its ±, as a price distance in tidy units."""
+    units = multiplier * atr / unit_size
+    if units >= 20:
+        units = round_half_up(units / 5) * 5
+    elif units >= 5:
+        units = round_half_up(units)
+    else:
+        units = max(1, round_half_up(units * 2) / 2)
+    return round(units * unit_size, 10)
+
+
+def group_levels(pivots, candles, tolerance):
+    """Group pivots into equal highs and equal lows. Returns a list of levels."""
+    position = {time: i for i, time in enumerate(candles.index)}
+    room = tolerance * 1.000000001  # so decimal rounding can't split an exact match
+    levels = []
+    for side, sign in (("high", 1), ("low", -1)):
+        # Lows are flipped to negative, so one set of "higher than" rules covers both.
+        extremes = [sign * value for value in candles[side].tolist()]
+        groups = []
+        for pivot in pivots[pivots["side"] == side].itertuples():
+            i = position[pivot.time]
+            price = sign * pivot.price
+            best = None
+            for group in groups:
+                last = group["touches"][-1]
+                top = max(group["top"], price)
+                bottom = min(group["bottom"], price)
+                if i - last < MIN_BARS_BETWEEN_TOUCHES or top - bottom > room:
+                    continue
+                if max(extremes[last + 1:i], default=top) > top:
+                    continue  # price went beyond the level between the two touches
+                if best is None or abs(group["top"] - price) < abs(best["top"] - price):
+                    best = group
+            if best is None:
+                groups.append({"touches": [i], "prices": [price], "top": price, "bottom": price})
+            else:
+                best["touches"].append(i)
+                best["prices"].append(price)
+                best["top"] = max(best["top"], price)
+                best["bottom"] = min(best["bottom"], price)
+
+        for group in groups:
+            if len(group["touches"]) >= MIN_TOUCHES:
+                levels.append({
+                    "side": side,
+                    "price": sign * group["top"],
+                    "spread": group["top"] - group["bottom"],
+                    "touch_times": [candles.index[i] for i in group["touches"]],
+                    "touch_prices": [sign * touch for touch in group["prices"]],
+                })
+    return levels
+
+
+def level_state(level, candles, tolerance):
+    """Label a level untouched, tapped, swept or broken, from the candles after its last touch."""
+    sign = 1 if level["side"] == "high" else -1
+    price = sign * level["price"]
+    after = candles[candles.index > level["touch_times"][-1]]
+    extremes = [sign * value for value in after[level["side"]].tolist()]
+    closes = [sign * value for value in after["close"].tolist()]
+
+    state = "untouched"
+    moved_away = False
+    for extreme, close in zip(extremes, closes):
+        if close > price:
+            return "broken"  # a candle closed beyond the level
+        if extreme > price:
+            state = "swept"  # a wick went beyond it and closed back
+        elif state == "untouched":
+            if extreme < price - tolerance:
+                moved_away = True
+            elif moved_away:
+                state = "tapped"  # price left, then came back within the ± without passing it
+    return state
+
+
+def score_level(level, candles, atr, tolerance, timeframe):
+    """Score a level out of 100. Returns the four parts and the total."""
+    sign = 1 if level["side"] == "high" else -1
+    price = sign * level["price"]
+    touches = len(level["touch_times"])
+    parts = {
+        "touches": TOUCH_POINTS[min(touches, max(TOUCH_POINTS))],
+        "tightness": round_half_up(100 * max(0, 1 - level["spread"] / tolerance)),
+        "timeframe": TIMEFRAME_POINTS[timeframe],
+    }
+
+    # Clear swings: how far price pulled away between touches, counted in ATRs.
+    other_side = "low" if level["side"] == "high" else "high"
+    far_side = [sign * value for value in candles[other_side].tolist()]
+    positions = candles.index.get_indexer(level["touch_times"])
+    pulls = []
+    for earlier, later in zip(positions, positions[1:]):
+        furthest = min(far_side[earlier + 1:later], default=price)
+        pulls.append((price - furthest) / atr.iloc[later])
+    rejection = sum(pulls) / len(pulls)
+    parts["rejection"] = round_half_up(100 * min(1, max(0, rejection) / FULL_REJECTION_ATRS))
+
+    total = sum(parts[name] * weight for name, weight in SCORE_WEIGHTS.items())
+    return {**parts, "score": round_half_up(total)}
 
 
 def save_results(db, results, now):
