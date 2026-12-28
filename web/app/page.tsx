@@ -237,7 +237,7 @@ export default function Home() {
                     <output id="tolo" htmlFor="tolr">± 4 pips</output>
                   </div>
                 </div>
-                <p>Set how close two highs have to be.</p>
+                <p>The board sets the ± for each market. Drag to see what it does.</p>
                 <i className="veil" />
               </article>
             </div>
@@ -254,7 +254,7 @@ export default function Home() {
                   </div>
                   <div className="hits" id="hits" aria-hidden="true" />
                 </div>
-                <p>Type a market, or a nickname like gold.</p>
+                <p>Type a symbol to see only that market.</p>
                 <i className="veil" />
               </article>
             </div>
@@ -281,7 +281,7 @@ export default function Home() {
                     <span className="pill">untouched</span>
                   </div>
                 </div>
-                <p>Every level is marked untouched, tapped or swept.</p>
+                <p>Each level is tracked as untouched, tapped or swept. The board lists the untouched ones.</p>
                 <i className="veil" />
               </article>
             </div>

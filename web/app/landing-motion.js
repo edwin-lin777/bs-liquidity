@@ -534,11 +534,11 @@ export function startLanding() {
 
   // ---- typed search ----
   const type = document.getElementById('type'), hits = document.getElementById('hits');
+  // Symbols only: that is what the board's search matches. The saved design typed whole phrases.
   const Q = [
-    ['gold lows today', [['GC', '15m', 'lo', '2,651.4'], ['GC', '1h', 'lo', '2,638.0']]],
-    ['nq 1h equal highs', [['NQ', '1h', 'hi', '21,480.25'], ['NQ', '1h', 'hi', '21,612.50']]],
-    ['eurusd 4h', [['EURUSD', '4h', 'hi', '1.0842'], ['EURUSD', '4h', 'lo', '1.0795']]],
-    ['indices, untouched only', [['ES', '1h', 'lo', '6,012.50'], ['YM', '4h', 'hi', '44,310']]]
+    ['gc', [['GC', '15m', 'lo', '2,651.4'], ['GC', '1h', 'lo', '2,638.0']]],
+    ['nq', [['NQ', '1h', 'hi', '21,480.25'], ['NQ', '1h', 'hi', '21,612.50']]],
+    ['eurusd', [['EURUSD', '4h', 'hi', '1.0842'], ['EURUSD', '4h', 'lo', '1.0795']]]
   ];
   const showHits = (rows) => { hits.innerHTML = rows.map(([sym, tf, side, px]) => '<div class="st"><b>' + sym + ' <span class="mono tf">' + tf + '</span></b><span class="chip ' + side + '">' + (side === 'hi' ? 'EQH' : 'EQL') + '</span><span class="mono">' + px + '</span></div>').join(''); hits.style.opacity = 1; };
   showHits(Q[Q.length - 1][1]);
