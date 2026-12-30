@@ -71,8 +71,8 @@ DAY_START = {
 FIRST_FETCH = {"15m": "5d", "1h": "60d", "1d": "1y"}
 LATER_FETCH = {"15m": "5d", "1h": "5d", "1d": "1mo"}
 
-# Newest stored candles read back per market and timeframe. Supabase returns
-# at most 1000 rows per request, so keep this under 1000.
+# Newest stored candles read back per market and timeframe, and the candles the
+# maths looks at. Supabase returns at most 1000 rows per request, so keep it under 1000.
 CANDLES_TO_LOAD = 300
 
 SAVE_CHUNK = 1000  # rows sent to Supabase per request
@@ -89,9 +89,10 @@ ATR_LENGTH = 14
 # The ± for "equal" is this much of the ATR of the level's own timeframe.
 TOLERANCE_MULTIPLIER = 0.2
 
-# A level needs this many touches, at least this many candles apart.
+# A level needs this many touches. Swings closer together than this many
+# candles are one touch, not two.
 MIN_TOUCHES = 2
-MIN_BARS_BETWEEN_TOUCHES = 3
+MIN_BARS_BETWEEN_TOUCHES = 5
 
 # Score out of 100: how much each part counts, and how each part is graded.
 SCORE_WEIGHTS = {"touches": 0.35, "tightness": 0.25, "timeframe": 0.20, "rejection": 0.20}
@@ -305,7 +306,7 @@ def group_levels(pivots, candles, tolerance):
                 last = group["touches"][-1]
                 top = max(group["top"], price)
                 bottom = min(group["bottom"], price)
-                if i - last < MIN_BARS_BETWEEN_TOUCHES or top - bottom > room:
+                if top - bottom > room:
                     continue
                 if max(extremes[last + 1:i], default=top) > top:
                     continue  # price went beyond the level between the two touches
@@ -313,11 +314,17 @@ def group_levels(pivots, candles, tolerance):
                     best = group
             if best is None:
                 groups.append({"touches": [i], "prices": [price], "top": price, "bottom": price})
+                continue
+            if i - best["touches"][-1] < MIN_BARS_BETWEEN_TOUCHES:
+                # Too soon to be a new touch: it is the same swing. Keep the further one.
+                if price > best["prices"][-1]:
+                    best["touches"][-1] = i
+                    best["prices"][-1] = price
             else:
                 best["touches"].append(i)
                 best["prices"].append(price)
-                best["top"] = max(best["top"], price)
-                best["bottom"] = min(best["bottom"], price)
+            best["top"] = max(best["prices"])
+            best["bottom"] = min(best["prices"])
 
         for group in groups:
             if len(group["touches"]) >= MIN_TOUCHES:
@@ -380,10 +387,40 @@ def score_level(level, candles, atr, tolerance, timeframe):
     return {**parts, "score": round_half_up(total)}
 
 
+def find_levels(candles, timeframe, unit_size):
+    """Run all the maths on one timeframe's candles. One dict per level, ready to save."""
+    if candles.empty:
+        return []
+    atr = compute_atr(candles)
+    tolerance = auto_tolerance(atr.iloc[-1], unit_size)
+    rows = []
+    for level in group_levels(find_pivots(candles), candles, tolerance):
+        score = score_level(level, candles, atr, tolerance, timeframe)
+        touches = zip(level["touch_times"], level["touch_prices"])
+        rows.append({
+            "timeframe": timeframe,
+            "side": level["side"],
+            "first_touch": level["touch_times"][0].isoformat(),
+            "last_touch": level["touch_times"][-1].isoformat(),
+            "price": level["price"],
+            "touches": len(level["touch_times"]),
+            "touch_points": [{"time": time.isoformat(), "price": price} for time, price in touches],
+            "spread": level["spread"],
+            "tolerance": tolerance,
+            "state": level_state(level, candles, tolerance),
+            "score": score["score"],
+            "score_touches": score["touches"],
+            "score_tightness": score["tightness"],
+            "score_timeframe": score["timeframe"],
+            "score_rejection": score["rejection"],
+        })
+    return rows
+
+
 def save_results(db, results, now):
-    """Write markets, candles and each market's status to Supabase. Safe to run twice."""
+    """Write markets, candles, levels and each market's status. Safe to run twice."""
     columns = ["symbol", "name", "market_group", "yahoo_ticker",
-               "tradingview_symbol", "unit", "decimals"]
+               "tradingview_symbol", "unit", "decimals", "unit_size"]
     markets = [dict(zip(columns, market)) for market in MARKETS]
     db.table("markets").upsert(markets).execute()
 
@@ -399,10 +436,24 @@ def save_results(db, results, now):
     for start in range(0, len(rows), SAVE_CHUNK):
         db.table("candles").upsert(rows[start:start + SAVE_CHUNK]).execute()
 
+    stamp = now.isoformat()
+    scanned = [result for result in results if not result["problem"]]
+    level_rows = [
+        {**level, "market": result["symbol"], "active": True, "updated": stamp}
+        for result in scanned for level in result["levels"]
+    ]
+    for start in range(0, len(level_rows), SAVE_CHUNK):
+        db.table("levels").upsert(level_rows[start:start + SAVE_CHUNK]).execute()
+    if scanned:
+        # A level this run no longer finds comes off the board. Its row stays.
+        symbols = [result["symbol"] for result in scanned]
+        db.table("levels").update({"active": False}).in_("market", symbols).lt(
+            "updated", stamp).execute()
+
     fresh = [
         {"market": result["symbol"], "last_price": result["last_price"],
-         "last_good_update": now.isoformat(), "stale": False}
-        for result in results if not result["problem"]
+         "last_good_update": stamp, "stale": False}
+        for result in scanned
     ]
     # Only the stale flag is sent, so the last good price and time stay as they were.
     stale = [{"market": result["symbol"], "stale": True}
@@ -439,9 +490,10 @@ def log_run(db, started, worked, failed):
 
 
 def scan_market(db, market, now):
-    """Collect one market's new candles. A failure is returned as text, never raised."""
+    """Collect one market's new candles and its levels. A failure is returned as text."""
     symbol, _, group, ticker = market[:4]
-    result = {"symbol": symbol, "candles": {}, "problem": None,
+    unit_size = market[7]
+    result = {"symbol": symbol, "candles": {}, "levels": [], "problem": None,
               "errored": False, "last_price": None}
     try:
         for timeframe in ("15m", "1h", "4h", "1d"):
@@ -469,6 +521,9 @@ def scan_market(db, market, now):
             problem = check_candles(candles, timeframe, symbol, group, now)
             if problem and not result["problem"]:
                 result["problem"] = f"{timeframe} {problem}"
+            if not problem:
+                recent = candles.tail(CANDLES_TO_LOAD)
+                result["levels"] += find_levels(recent, timeframe, unit_size)
     except Exception as error:
         result["problem"] = f"{type(error).__name__}: {error}"
         result["errored"] = True

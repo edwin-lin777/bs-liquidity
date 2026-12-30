@@ -100,6 +100,8 @@ At the top of `scan.py` sits one list, `MARKETS`: the 25 markets with their Yaho
 
 Later: `send_alerts`, once logins exist.
 
+Added while building (2026-12-28): `find_levels` runs functions 8 to 13 on one timeframe's candles and returns rows ready to save. `round_half_up` and `time_without_weekends` are small helpers.
+
 ## 8. How the data moves
 
 Load stored candles, fetch new ones, join, check, do the maths, save.
@@ -123,9 +125,9 @@ yfinance limits: 15m history goes back about 60 days, 1h about 730 days.
 |---|---|---|
 | Swing pivot | 2 bars each side, closed bars only | Setting `PIVOT_BARS`. Edwin chose 2 on 2026-12-28. The backtest should compare 2 and 3 |
 | ± (tolerance) | 0.2 x the ATR of the level's own timeframe, rounded to the market's unit | Setting `TOLERANCE_MULTIPLIER`. Changed 2026-12-28 from 0.4 x the 1H ATR, which was about 9 times wider on 15m than the common TradingView rule (LuxAlgo: 0.1 x ATR(200) of the chart's timeframe) |
-| Grouping | Pivots within ± of each other, at least 3 bars apart, with no price beyond the level between touches | |
+| Grouping | Pivots within ± of each other, with no price beyond the level between touches. Swings closer than 5 candles apart count as one touch, and the further one is kept | Setting `MIN_BARS_BETWEEN_TOUCHES`. Changed 2026-12-28 from 3, which let one swing count as two touches on 72 of 189 levels |
 | Minimum touches | 2 | More touches raise the score only |
-| States | untouched, tapped, swept, broken | Exact definitions are open (section 15) |
+| States | untouched, tapped, swept, broken | In the code now: broken = a candle closes beyond the level. Swept = a wick goes beyond and closes back. Tapped = price left the ± zone, came back into it and did not pass the level. Edwin can still change these (section 15) |
 
 - A pivot is never removed. It is a fact about the past.
 - A level that price breaks gets the state "broken". It comes off the board and its row stays in the database, because the backtest needs finished levels.
@@ -145,7 +147,7 @@ Units by group: Forex in pips, Crosses in pips, Indices in handles, Commodities 
 Checked example from the saved board (silver, 4H): Touches 88, Lines up 57, Timeframe 80, Clear swings 100.
 0.35(88) + 0.25(57) + 0.20(80) + 0.20(100) = 81.05, shown as 81.
 
-How each part gets its own 0 to 100 number is not written down here. The saved board's source has the formulas the mockup used. Confirm them with Edwin before building `score_level`.
+`score_level` uses the saved board's formulas (2026-12-28). Touches: 45, 72, 88 for 2, 3, 4 touches and 100 for 5 or more. Lines up: 100 x (1 - spread / ±). Timeframe: 40, 60, 80, 100 for 15m, 1H, 4H, 1D. Clear swings: the average pullback between touches in ATRs, with 2.5 ATRs as full marks. All are settings at the top of `scan.py`, and Edwin can still change them (section 15).
 
 The board's reason line uses the Clear swings bar: "clear swings" at 70 and up, "some movement" at 40 to 69, "little movement" below 40.
 
@@ -153,10 +155,10 @@ The board's reason line uses the Clear swings bar: "clear swings" at 70 and up, 
 
 | Table | One row is | Columns | Unique by |
 |---|---|---|---|
-| `markets` | one of the 25 markets | symbol, name, group, Yahoo ticker, unit, decimals | symbol |
+| `markets` | one of the 25 markets | symbol, name, group, Yahoo ticker, TradingView symbol, unit, decimals, unit size | symbol |
 | `candles` | one candle | market, timeframe, time, open, high, low, close | market + timeframe + time |
 | `pivots` | one swing high or low | market, timeframe, time, side, price | market + timeframe + time + side |
-| `levels` | one equal high or low | market, timeframe, side, price, touches, first touch, last touch, state, score, the four score parts, ± used | market + timeframe + side + first touch |
+| `levels` | one equal high or low | market, timeframe, side, price, touches, first touch, last touch, every touch's time and price, spread, state, score, the four score parts, ± used, active, updated | market + timeframe + side + first touch |
 | `market_status` | latest facts about one market | market, last price, 1H ATR, current ±, last good update, stale | market |
 | `runs` | one run of the script | started, finished, status, markets that worked, markets that failed | run id |
 
@@ -164,6 +166,7 @@ Later tables: `watchlists` (user, market), `alert_rules` (user, market, timefram
 
 - The "unique by" columns are what make the script safe to run twice.
 - A level keeps one row for its whole life and is updated in place.
+- Every scan saves all the levels it finds for the markets that scanned well. A level the scan no longer finds gets `active` set to false. Rows are never deleted. The board should read active levels only.
 - `market_status` lets the board show a stale market honestly.
 - The ± is now per timeframe, so it is stored on each level ("± used"). The 1H ATR and current ± columns in `market_status` are unused for now.
 - `pivots` is optional. It only matters if the ± stepper is added to the board.

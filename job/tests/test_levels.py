@@ -3,11 +3,13 @@ import pytest
 
 from scan import (
     ATR_LENGTH,
+    MIN_BARS_BETWEEN_TOUCHES,
     PIVOT_BARS,
     SCORE_WEIGHTS,
     TOLERANCE_MULTIPLIER,
     auto_tolerance,
     compute_atr,
+    find_levels,
     find_pivots,
     group_levels,
     level_state,
@@ -219,37 +221,89 @@ def pivot_table(candles, rows):
     )
 
 
+def swing_highs(peaks, apart=6):
+    """Highs with a peak at each price given, 'apart' candles between peaks and a dip between.
+
+    apart can be one number or a list with the gap after each peak. The first peak is candle 2.
+    """
+    gaps = apart if isinstance(apart, list) else [apart] * (len(peaks) - 1)
+    highs = [10, 12]
+    for number, peak in enumerate(peaks):
+        highs.append(peak)
+        if number < len(gaps):
+            dip = gaps[number] - 1
+            highs += [12 - min(j, dip - 1 - j) for j in range(dip)]
+    return highs + [12, 10]
+
+
+def high_levels(peaks, tolerance, apart=6):
+    candles = make_candles(swing_highs(peaks, apart))
+    return candles, levels_on(group_levels(find_pivots(candles), candles, tolerance), "high")
+
+
+def low_levels(valleys, tolerance, apart=6):
+    lows = [30 - high for high in swing_highs([30 - valley for valley in valleys], apart)]
+    candles = make_candles([low + 1 for low in lows], lows)
+    return candles, levels_on(group_levels(find_pivots(candles), candles, tolerance), "low")
+
+
+def test_spacing_setting_is_five_candles():
+    assert MIN_BARS_BETWEEN_TOUCHES == 5
+
+
 def test_two_equal_highs_make_one_level():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 20, 12, 10])
-    levels = group_levels(find_pivots(candles), candles, tolerance=1)
+    candles, levels = high_levels([20, 20], tolerance=1)
     assert len(levels) == 1
     level = levels[0]
-    assert level["side"] == "high"
     assert level["price"] == 20
     assert level["spread"] == 0
-    assert level["touch_times"] == [candles.index[2], candles.index[6]]
+    assert level["touch_times"] == [candles.index[2], candles.index[8]]
     assert level["touch_prices"] == [20, 20]
 
 
 def test_highs_within_tolerance_use_the_higher_price():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 19.6, 12, 10])
-    level = levels_on(group_levels(find_pivots(candles), candles, tolerance=0.5), "high")[0]
-    assert level["price"] == 20
-    assert level["touch_prices"] == [20, 19.6]
-    assert level["spread"] == pytest.approx(0.4)
+    candles, levels = high_levels([20, 19.6], tolerance=0.5)
+    assert levels[0]["price"] == 20
+    assert levels[0]["touch_prices"] == [20, 19.6]
+    assert levels[0]["spread"] == pytest.approx(0.4)
 
 
 def test_highs_further_apart_than_tolerance_are_not_a_level():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 19.6, 12, 10])
-    assert levels_on(group_levels(find_pivots(candles), candles, tolerance=0.3), "high") == []
+    candles, levels = high_levels([20, 19.6], tolerance=0.3)
+    assert levels == []
 
 
 def test_highs_exactly_the_tolerance_apart_count():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 19.5, 12, 10])
-    assert len(levels_on(group_levels(find_pivots(candles), candles, tolerance=0.5), "high")) == 1
+    candles, levels = high_levels([20, 19.5], tolerance=0.5)
+    assert len(levels) == 1
 
 
-def test_touches_closer_than_three_candles_do_not_group():
+def test_highs_closer_than_five_candles_are_one_touch_not_a_level():
+    for apart in (3, 4):
+        candles, levels = high_levels([20, 20], tolerance=1, apart=apart)
+        assert levels == []
+    candles, levels = high_levels([20, 20], tolerance=1, apart=5)
+    assert len(levels) == 1
+
+
+def test_a_close_second_high_that_is_higher_replaces_the_first():
+    # 20, then 20.3 only 4 candles later (same swing), then 20.3 again 6 candles on.
+    candles, levels = high_levels([20, 20.3, 20.3], tolerance=0.5, apart=[4, 6])
+    assert len(levels) == 1
+    assert levels[0]["touch_times"] == [candles.index[6], candles.index[12]]
+    assert levels[0]["touch_prices"] == [20.3, 20.3]
+    assert levels[0]["spread"] == 0
+
+
+def test_a_close_second_high_that_is_lower_is_ignored():
+    candles, levels = high_levels([20, 19.8, 20], tolerance=0.5, apart=[4, 6])
+    assert len(levels) == 1
+    assert levels[0]["touch_times"] == [candles.index[2], candles.index[12]]
+    assert levels[0]["touch_prices"] == [20, 20]
+    assert levels[0]["spread"] == 0
+
+
+def test_hand_made_pivots_two_candles_apart_are_one_touch():
     candles = make_candles([10, 12, 20, 15, 20, 12, 10])
     pivots = pivot_table(candles, [(2, "high", 20), (4, "high", 20)])
     assert group_levels(pivots, candles, tolerance=1) == []
@@ -257,41 +311,40 @@ def test_touches_closer_than_three_candles_do_not_group():
 
 def test_price_beyond_the_level_between_touches_blocks_it():
     # 20, then a push to 25, then 20 again: the two 20s are not equal highs.
-    candles = make_candles([10, 12, 20, 12, 11, 25, 12, 11, 20, 12, 10])
-    assert levels_on(group_levels(find_pivots(candles), candles, tolerance=1), "high") == []
+    candles, levels = high_levels([20, 25, 20], tolerance=1)
+    assert levels == []
 
 
 def test_three_equal_highs_are_one_level_with_three_touches():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 20, 12, 11, 12, 20, 12, 10])
-    levels = levels_on(group_levels(find_pivots(candles), candles, tolerance=1), "high")
+    candles, levels = high_levels([20, 20, 20], tolerance=1)
     assert len(levels) == 1
     assert len(levels[0]["touch_times"]) == 3
 
 
 def test_a_pivot_joins_the_nearest_level():
     # 20.8 is within reach of both 21.5 and 20. It is nearer 21.5.
-    candles = make_candles([10, 12, 21.5, 12, 11, 12, 20, 12, 11, 12, 20.8, 12, 10])
-    levels = levels_on(group_levels(find_pivots(candles), candles, tolerance=1.2), "high")
+    candles, levels = high_levels([21.5, 20, 20.8], tolerance=1.2)
     assert len(levels) == 1
     assert levels[0]["price"] == 21.5
     assert levels[0]["touch_prices"] == [21.5, 20.8]
 
 
 def test_two_equal_lows_make_one_level():
-    lows = [20, 18, 10, 18, 19, 18, 10, 18, 20]
-    candles = make_candles([low + 1 for low in lows], lows)
-    levels = levels_on(group_levels(find_pivots(candles), candles, tolerance=1), "low")
+    candles, levels = low_levels([10, 10], tolerance=1)
     assert len(levels) == 1
     assert levels[0]["price"] == 10
-    assert levels[0]["touch_times"] == [candles.index[2], candles.index[6]]
+    assert levels[0]["touch_times"] == [candles.index[2], candles.index[8]]
 
 
 def test_lows_within_tolerance_use_the_lower_price():
-    lows = [20, 18, 10, 18, 19, 18, 10.4, 18, 20]
-    candles = make_candles([low + 1 for low in lows], lows)
-    level = levels_on(group_levels(find_pivots(candles), candles, tolerance=0.5), "low")[0]
-    assert level["price"] == 10
-    assert level["spread"] == pytest.approx(0.4)
+    candles, levels = low_levels([10, 10.4], tolerance=0.5)
+    assert levels[0]["price"] == 10
+    assert levels[0]["spread"] == pytest.approx(0.4)
+
+
+def test_lows_closer_than_five_candles_are_one_touch():
+    candles, levels = low_levels([10, 10], tolerance=1, apart=4)
+    assert levels == []
 
 
 def test_no_pivots_or_one_pivot_gives_no_levels():
@@ -450,10 +503,37 @@ def test_total_matches_the_example_in_the_plan():
 # ---------- all the maths together ----------
 
 def test_candles_to_scored_level():
-    candles = make_candles([10, 12, 20, 12, 11, 12, 20, 12, 10, 9, 8])
+    candles = make_candles(swing_highs([20, 20]) + [9, 8])
     levels = levels_on(group_levels(find_pivots(candles), candles, tolerance=1), "high")
     assert len(levels) == 1
     assert level_state(levels[0], candles, tolerance=1) == "untouched"
     score = score_level(levels[0], candles, compute_atr(candles), tolerance=1, timeframe="1h")
-    # Pullback of 10 against an ATR of 31/7 is 2.26 ATRs: 90 points.
-    assert score == {"touches": 45, "tightness": 100, "timeframe": 60, "rejection": 90, "score": 71}
+    # Pullback of 11 against an ATR of 34/9 is 2.9 ATRs: full marks.
+    assert score == {"touches": 45, "tightness": 100, "timeframe": 60, "rejection": 100, "score": 73}
+
+
+def test_find_levels_gives_rows_ready_to_save():
+    candles = make_candles(swing_highs([20, 20]) + [9, 8])
+    rows = [row for row in find_levels(candles, "1h", unit_size=1) if row["side"] == "high"]
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["timeframe"] == "1h"
+    assert row["price"] == 20
+    assert row["touches"] == 2
+    assert row["first_touch"] == candles.index[2].isoformat()
+    assert row["last_touch"] == candles.index[8].isoformat()
+    assert row["touch_points"] == [
+        {"time": candles.index[2].isoformat(), "price": 20},
+        {"time": candles.index[8].isoformat(), "price": 20},
+    ]
+    assert row["spread"] == 0
+    # ATR at the last candle is 3, so the ± is 0.2 x 3 = 0.6, rounded to half units: 1.
+    assert row["tolerance"] == 1
+    assert row["state"] == "untouched"
+    assert row["score"] == 73
+    assert [row[part] for part in ("score_touches", "score_tightness", "score_timeframe",
+                                   "score_rejection")] == [45, 100, 60, 100]
+
+
+def test_find_levels_with_no_candles():
+    assert find_levels(make_candles([]), "1h", unit_size=1) == []
