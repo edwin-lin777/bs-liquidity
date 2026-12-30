@@ -4,7 +4,7 @@ Exported 2026-12-28 from the planning chats. This is the handoff for building. R
 
 ## 1. What it is
 
-- A site that finds equal highs (EQH) and equal lows (EQL) across 25 markets and four timeframes and ranks them on one page, so a trader does not have to open every chart.
+- A site that finds equal highs (EQH) and equal lows (EQL) across 25 markets and five timeframes (15m, 1H, 4H, 1D, 1W) and ranks them on one page, so a trader does not have to open every chart.
 - BS stands for buy-side / sell-side liquidity.
 - Who it is for: forex and swing traders, and people who follow ICT-style trading channels and are not technical enough to run a scanner.
 - Why it is different from TradingView scripts: one place with everything already scanned. No script to load, no chart to open.
@@ -24,15 +24,15 @@ Checked against the repo on 2026-12-29. Updated 2026-12-30, after the desktop PC
 - GitHub repo: `edwin-lin777/bs-liquidity`, public, personal account. Branch `main`. On 2026-12-30 GitHub has 10 commits. Two more sit on the desktop PC, not pushed: the level saving and its merge.
 - Supabase project: created. Read on 2026-12-29: 25 markets, about 60,000 candles, 13 runs logged since 2026-12-28.
 - The database has a `levels` table (913 rows, all written on 2026-12-28 from the desktop PC) and a `unit_size` column on `markets`. The script changes and the SQL that made them were uncommitted on that PC until 2026-12-30. They are now in the repo there, not yet on GitHub, so GitHub's timer still runs the older script that saves candles only.
-- Those 913 levels were made with the rule now in `scan.py`: swings closer than 5 candles apart count as one touch.
+- Those 913 levels were made on 2026-12-28 with touches needing at least 4 candles in between. Since 2026-12-30 `scan.py` needs at least 3, so the stored levels are one setting behind until the next run that saves.
 - Vercel project, Resend account: cannot be seen from the repo. Edwin to confirm.
-- Where work stopped (2026-12-30): Edwin is checking 10 real levels on TradingView. See `LEVELS_CHECK.md`. No code changes until he answers.
+- Where work stopped (2026-12-30): Edwin answered the 10-level check. His answers and the TradingView comparison are in `LEVELS_CHECK.md`. He set the spacing to at least 3 candles between touches. He decided the board shows untouched and tapped levels. Waiting on him: what "significant" should mean for the score, and what to do about forex prices.
 
 | Part | State |
 |---|---|
 | Intake: `load_candles`, `fetch_candles`, `fetch_with_retry`, `build_4h`, `check_candles` | Built |
-| Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 69 tests in `job/tests/test_levels.py`. `find_levels` chains them and the run calls it |
-| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 4 tests in `job/tests/test_scan.py`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
+| Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 70 tests in `job/tests/test_levels.py`. `find_levels` chains them and the run calls it |
+| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 13 tests in `job/tests/test_scan.py`, 7 of them for `build_1w`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
 | Migration 001 | Creates `markets`, `candles`, `market_status`, `runs`. It has no `levels` table and no `pivots` table |
 | Timer | `.github/workflows/scan.yml`, set to every 15 minutes at :05, :20, :35 and :50. The `runs` table shows only 13 runs in the first two days, hours apart |
 | The board | Built in `web/app/board`, on made-up data from `web/lib/sample.ts`. The approved source is saved in `web/design/board.html` |
@@ -45,7 +45,7 @@ What is missing before the board can show real levels:
 1. Done 2026-12-29: `supabase/migrations/002_levels.sql` records the `levels` table and `markets.unit_size` that the database already has. Corrected 2026-12-30: six columns are `smallint`, as in the database.
 2. Done in the repo on 2026-12-30: the run calls the maths and saves levels. It is not pushed, so the levels in the database have not changed since 2026-12-28.
 3. Done in the repo on 2026-12-30: `save_results` sends `markets.unit_size`. There is no price step anywhere.
-4. `market_status.atr_1h` and `market_status.tolerance` are never filled. The board uses the first to break ties in the ranking and the second in the ± popover.
+4. Done in the repo on 2026-12-30: the run writes `market_status.atr_1h`, the newest 1H ATR as a price distance, for every market that scanned well. The board uses it to break ties in the ranking. `market_status.tolerance` stays empty: the board takes the ± from each level's own `tolerance`.
 5. `web/lib/supabase.ts`, then one changed line in `web/lib/data.ts`.
 
 ## 4. Stack
@@ -126,13 +126,16 @@ Later: `send_alerts`, once logins exist.
 
 Added while building (2026-12-28): `find_levels` runs functions 8 to 13 on one timeframe's candles and returns rows ready to save. `round_half_up` and `time_without_weekends` are small helpers.
 
+Added 2026-12-30: `build_1w` makes weekly candles out of daily candles, the way `build_4h` makes 4H out of 1H. Weeks start on Monday. A week counts once its last trading day is in: Friday, or Sunday for crypto.
+
 ## 8. How the data moves
 
 Load stored candles, fetch new ones, join, check, do the maths, save.
 
 - If a market's data fails the check, that market is skipped and its old levels stay. It is marked stale.
 - Saving happens once, at the end of the run.
-- The maths runs once per market per timeframe: 100 small calculations per scan (25 markets x 4 timeframes). The first version redoes all 100 every run.
+- The maths runs once per market per timeframe: 125 small calculations per scan (25 markets x 5 timeframes). The first version redoes all 125 every run.
+- Weekly (1W) was added on 2026-12-30, after Edwin pointed at a USDCHF equal high near 0.9245 with touches in Oct 2023, Apr 2024 and Jan 2025. The daily scan sees about a year and could not find it. The first weekly scan of a market fetches 5 years of daily candles once to build its weekly history. After that, new weeks are built from the stored daily candles. Weekly needs `supabase/migrations/003_weekly.sql` run first.
 - ATR and the ± are worked out per market per timeframe, from that timeframe's own candles. Changed 2026-12-28. Before, it was once per market from 1H candles.
 - `level_state` is rechecked every run on every timeframe.
 - Each timeframe has its own pivots. A 4H level is made only of 4H pivots.
@@ -149,13 +152,13 @@ yfinance limits: 15m history goes back about 60 days, 1h about 730 days.
 |---|---|---|
 | Swing pivot | 2 bars each side, closed bars only | Setting `PIVOT_BARS`. Edwin chose 2 on 2026-12-28. The backtest should compare 2 and 3 |
 | ± (tolerance) | 0.2 x the ATR of the level's own timeframe, rounded to the market's unit | Setting `TOLERANCE_MULTIPLIER`. Changed 2026-12-28 from 0.4 x the 1H ATR, which was about 9 times wider on 15m than the common TradingView rule (LuxAlgo: 0.1 x ATR(200) of the chart's timeframe) |
-| Grouping | Pivots within ± of each other, with no price beyond the level between touches. Swings closer than 5 candles apart count as one touch, and the further one is kept | Setting `MIN_BARS_BETWEEN_TOUCHES`. Changed 2026-12-28 from 3, which let one swing count as two touches on 72 of 189 levels |
+| Grouping | Pivots within ± of each other, with no price beyond the level between touches. Two touches need at least 3 candles in between. Closer swings count as one touch, and the further one is kept | Setting `MIN_BARS_BETWEEN_TOUCHES = 4`. Set 2026-12-30 from Edwin's 10-level check: 2 candles between was too close (rows 2 and 9), 3 between was fine (rows 4 and 10). It was 3 at first, then 5 from 2026-12-28 |
 | Minimum touches | 2 | More touches raise the score only |
 | States | untouched, tapped, swept, broken | In the code now: broken = a candle closes beyond the level. Swept = a wick goes beyond and closes back. Tapped = price left the ± zone, came back into it and did not pass the level. Edwin can still change these (section 15) |
 
 - A pivot is never removed. It is a fact about the past.
 - A level that price breaks gets the state "broken". It comes off the board and its row stays in the database, because the backtest needs finished levels.
-- The saved board lists only untouched levels.
+- The board lists untouched and tapped levels, and tapped ones get a mark. Swept and broken levels come off the board and their rows stay. Decided 2026-12-30. The approved board design lists only untouched levels, so the mark for tapped is new.
 
 Units by group: Forex in pips, Crosses in pips, Indices in handles, Commodities in ticks, Crypto in dollars.
 
@@ -171,7 +174,9 @@ Units by group: Forex in pips, Crosses in pips, Indices in handles, Commodities 
 Checked example from the saved board (silver, 4H): Touches 88, Lines up 57, Timeframe 80, Clear swings 100.
 0.35(88) + 0.25(57) + 0.20(80) + 0.20(100) = 81.05, shown as 81.
 
-`score_level` uses the saved board's formulas (2026-12-28). Touches: 45, 72, 88 for 2, 3, 4 touches and 100 for 5 or more. Lines up: 100 x (1 - spread / ±). Timeframe: 40, 60, 80, 100 for 15m, 1H, 4H, 1D. Clear swings: the average pullback between touches in ATRs, with 2.5 ATRs as full marks. All are settings at the top of `scan.py`, and Edwin can still change them (section 15).
+Since 2026-12-30 the timeframe points are a ladder, so 4H is 60 and the same level scores 0.35(88) + 0.25(57) + 0.20(60) + 0.20(100) = 77.05, shown as 77. The saved board's mockup still shows the old numbers.
+
+`score_level` uses the saved board's formulas (2026-12-28). Touches: 45, 72, 88 for 2, 3, 4 touches and 100 for 5 or more. Lines up: 100 x (1 - spread / ±). Timeframe: 20, 40, 60, 80, 100 for 15m, 1H, 4H, 1D, 1W. Edwin's rule from 2026-12-30: a higher timeframe takes priority. It was 40, 60, 80, 100 on the saved board, with no weekly. Clear swings: the average pullback between touches in ATRs, with 2.5 ATRs as full marks. All are settings at the top of `scan.py`, and Edwin can still change them (section 15).
 
 The board's reason line uses the Clear swings bar: "clear swings" at 70 and up, "some movement" at 40 to 69, "little movement" below 40.
 
@@ -192,7 +197,7 @@ Later tables: `watchlists` (user, market), `alert_rules` (user, market, timefram
 - A level keeps one row for its whole life and is updated in place.
 - Every scan saves all the levels it finds for the markets that scanned well. A level the scan no longer finds gets `active` set to false. Rows are never deleted. The board should read active levels only.
 - `market_status` lets the board show a stale market honestly.
-- The ± is now per timeframe, so it is stored on each level ("± used"). The 1H ATR and current ± columns in `market_status` are unused for now.
+- The ± is now per timeframe, so it is stored on each level ("± used"). `market_status.atr_1h` is written on every run since 2026-12-30. The current ± column in `market_status` stays empty.
 - `pivots` is optional. It only matters if the ± stepper is added to the board.
 - Only the script writes. The board reads `levels` and `market_status`, plus `candles` for one market when a row is clicked.
 - Rough size: about 3,000 new candle rows a day (an estimate), well inside Supabase's free 500 MB.
@@ -246,7 +251,7 @@ Edwin does not need to read the frontend. Do not redesign it.
 - One page, no tabs. A ranked list on the left, a detail panel on the right (430px wide).
 - Top bar: logo, "BS Liquidity", a "Search market" box, a dark "GitHub" pill.
 - Group pills: All, Watchlist, Forex, Crosses, Indices, Commodities, Crypto.
-- Second row: timeframe chips 15m, 1H, 4H, 1D (any mix, at least one on); Both / Highs / Lows; the ± button; a count such as "188 levels".
+- Second row: timeframe chips 15m, 1H, 4H, 1D (any mix, at least one on), plus a fifth chip for 1W that the approved design does not have yet (decided 2026-12-30); Both / Highs / Lows; the ± button; a count such as "188 levels".
 - List order: highest score first. Ties go to the level nearer to price. No other sort.
 - 12 rows, then "Show more" adds 12.
 - Columns: rank, star, market, timeframe, side, level, Away, Hits, Score. No letter grades.
@@ -283,7 +288,7 @@ Edwin does not need to read the frontend. Do not redesign it.
 ## 15. Open decisions (ask Edwin, do not pick)
 
 1. The exact line between tapped, swept and broken. Example: a wick through and a close back is swept, a close beyond is broken.
-2. Whether tapped levels stay on the board.
+2. Decided 2026-12-30: the board shows untouched and tapped levels, tapped with a mark. Swept and broken come off. The script still saves all four states.
 3. Where the Touches part of the score tops out (for example full marks at 5 touches).
 4. The formulas for the four score parts, and the weights. Edwin's idea for the ranking is "cleanest structure".
 5. The multiplier in the ± rule. Set to 0.2 x the own-timeframe ATR for now (2026-12-28). The backtest may change it.
@@ -293,6 +298,9 @@ Edwin does not need to read the frontend. Do not redesign it.
 9. Where the paywall goes. Edwin's idea: free for 3 markets, $5 a month for all 25. Suggested instead: whole board free, $5 for alerts and saved setups.
 10. Stripe directly or a merchant of record.
 11. The license.
+12. How far apart two touches must be. Decided 2026-12-30: at least 3 candles in between (`MIN_BARS_BETWEEN_TOUCHES = 4`). Closer swings are one touch. This fits all ten of Edwin's answers on the 10-level check. It was 5 from 2026-12-28 to 2026-12-30.
+13. Forex prices. Measured 2026-12-30: Yahoo's forex highs and lows differ from TradingView's OANDA prices, by 1 to 4 pips on most candles and up to 22 pips on daily ones. Futures match to the tick. Keep Yahoo for forex, or switch the source for those 13 markets.
+14. How the score should reward "bigger" levels. Edwin's words on 2026-12-30: big touches, big gaps, relatively clean, and closer to price. With today's score the USDCHF weekly equal high he circled gets 60 and a small daily equal low gets 80. Three causes: the pullback stops counting at 2.5 ATRs, the time between touches is not scored, and tightness is harsh on big levels. Timeframe points became a ladder on 2026-12-30, which moves the circled level from 128th to 93rd of 230. The rest is still open.
 
 ## 16. What sets the level finder apart
 

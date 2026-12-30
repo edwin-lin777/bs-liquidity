@@ -42,12 +42,13 @@ MARKETS = [
     ("SOL", "Solana", "Crypto", "SOL-USD", "BINANCE:SOLUSDT", "dollars", 2, 0.1),
 ]
 
-# How long one candle lasts. 4H is built from 1H, not fetched.
+# How long one candle lasts. 4H is built from 1H and 1W from 1D, not fetched.
 CANDLE_LENGTH = {
     "15m": pd.Timedelta(minutes=15),
     "1h": pd.Timedelta(hours=1),
     "4h": pd.Timedelta(hours=4),
     "1d": pd.Timedelta(days=1),
+    "1w": pd.Timedelta(days=7),
 }
 
 MAX_TRIES = 5
@@ -71,6 +72,9 @@ DAY_START = {
 FIRST_FETCH = {"15m": "5d", "1h": "60d", "1d": "1y"}
 LATER_FETCH = {"15m": "5d", "1h": "5d", "1d": "1mo"}
 
+# Daily history fetched once per market to build its first weekly candles.
+WEEKLY_HISTORY = "5y"
+
 # Newest stored candles read back per market and timeframe, and the candles the
 # maths looks at. Supabase returns at most 1000 rows per request, so keep it under 1000.
 CANDLES_TO_LOAD = 300
@@ -89,15 +93,15 @@ ATR_LENGTH = 14
 # The ± for "equal" is this much of the ATR of the level's own timeframe.
 TOLERANCE_MULTIPLIER = 0.2
 
-# A level needs this many touches. Swings closer together than this many
-# candles are one touch, not two.
+# A level needs this many touches. Swings fewer than this many candles apart
+# are one touch, not two. 4 means at least 3 candles in between.
 MIN_TOUCHES = 2
-MIN_BARS_BETWEEN_TOUCHES = 5
+MIN_BARS_BETWEEN_TOUCHES = 4
 
 # Score out of 100: how much each part counts, and how each part is graded.
 SCORE_WEIGHTS = {"touches": 0.35, "tightness": 0.25, "timeframe": 0.20, "rejection": 0.20}
 TOUCH_POINTS = {2: 45, 3: 72, 4: 88, 5: 100}  # 5 or more touches is full marks
-TIMEFRAME_POINTS = {"15m": 40, "1h": 60, "4h": 80, "1d": 100}
+TIMEFRAME_POINTS = {"15m": 20, "1h": 40, "4h": 60, "1d": 80, "1w": 100}  # higher counts more
 FULL_REJECTION_ATRS = 2.5  # pulling this many ATRs away between touches is full marks
 
 MIN_CANDLES = 50
@@ -108,6 +112,7 @@ MAX_AGE = {
     "1h": pd.Timedelta(hours=4),
     "4h": pd.Timedelta(hours=8),
     "1d": pd.Timedelta(days=2),
+    "1w": pd.Timedelta(days=10),
 }
 NIGHT_CLOSE = {"FDAX": pd.Timedelta(hours=16)}  # extra age allowed, shut overnight
 
@@ -195,6 +200,28 @@ def build_4h(candles_1h, symbol, group):
         candles = candles.iloc[1:]
     last_close = candles_1h.index[-1] + CANDLE_LENGTH["1h"]
     if len(candles) and last_close < candles.index[-1] + CANDLE_LENGTH["4h"]:
+        candles = candles.iloc[:-1]
+    return candles
+
+
+def build_1w(candles_1d, group):
+    """Make closed weekly candles out of closed daily candles. Weeks start on Monday."""
+    if candles_1d.empty:
+        return candles_1d
+    # Yahoo stamps a day at local midnight, which can be late evening UTC the day before.
+    days = (candles_1d.index + pd.Timedelta(hours=12)).normalize()
+    week = days - pd.to_timedelta(days.dayofweek, unit="D")
+
+    candles = candles_1d.groupby(week).agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last"}
+    )
+    candles.index.name = "time"
+
+    # Drop a first or last week that we only have part of.
+    last_trading_day = 6 if group == "Crypto" else 4  # Sunday, or Friday
+    if days[0].dayofweek != 0:
+        candles = candles.iloc[1:]
+    if len(candles) and days[-1].dayofweek < last_trading_day:
         candles = candles.iloc[:-1]
     return candles
 
@@ -452,7 +479,7 @@ def save_results(db, results, now):
 
     fresh = [
         {"market": result["symbol"], "last_price": result["last_price"],
-         "last_good_update": stamp, "stale": False}
+         "atr_1h": result["atr_1h"], "last_good_update": stamp, "stale": False}
         for result in scanned
     ]
     # Only the stale flag is sent, so the last good price and time stay as they were.
@@ -494,13 +521,19 @@ def scan_market(db, market, now):
     symbol, _, group, ticker = market[:4]
     unit_size = market[7]
     result = {"symbol": symbol, "candles": {}, "levels": [], "problem": None,
-              "errored": False, "last_price": None}
+              "errored": False, "last_price": None, "atr_1h": None}
     try:
-        for timeframe in ("15m", "1h", "4h", "1d"):
+        for timeframe in ("15m", "1h", "4h", "1d", "1w"):
             stored = load_candles(db, symbol, timeframe)
             new = stored[:0]
             if timeframe == "4h":
                 new = build_4h(candles_1h, symbol, group)
+            elif timeframe == "1w":
+                # The first time, a year of stored daily candles is too short to build from.
+                history = candles_1d
+                if stored.empty:
+                    history = fetch_with_retry(ticker, "1d", WEEKLY_HISTORY)
+                new = build_1w(history, group)
             elif stored.empty:
                 new = fetch_with_retry(ticker, timeframe, FIRST_FETCH[timeframe])
             else:
@@ -514,6 +547,8 @@ def scan_market(db, market, now):
             candles = pd.concat([stored, new])
             if timeframe == "1h":
                 candles_1h = candles
+            if timeframe == "1d":
+                candles_1d = candles
             result["candles"][timeframe] = new
             if timeframe == "15m" and not candles.empty:
                 result["last_price"] = float(candles["close"].iloc[-1])
@@ -524,6 +559,9 @@ def scan_market(db, market, now):
             if not problem:
                 recent = candles.tail(CANDLES_TO_LOAD)
                 result["levels"] += find_levels(recent, timeframe, unit_size)
+                if timeframe == "1h":
+                    # The board uses this to tell which of two levels is nearer to price.
+                    result["atr_1h"] = float(compute_atr(recent).iloc[-1])
     except Exception as error:
         result["problem"] = f"{type(error).__name__}: {error}"
         result["errored"] = True

@@ -16,6 +16,8 @@ The same 10, rerun with the merged code on the same candles:
 
 The rows below are left as they were, so the check can still answer open point 2.
 
+Later on 2026-12-30 Edwin set the rule to at least 3 candles in between (setting 4). With that, only rows 2 and 9 stop being levels.
+
 ## Why this check exists
 
 Before the run is wired to save levels, Edwin wants to see whether the rules in `scan.py` find what he calls an equal high or low. His answers decide the six open points below.
@@ -100,20 +102,59 @@ The top score on the whole board (row 1) is 11 months old and 1,018 pips from pr
 
 ## Edwin's answers
 
-Not given yet.
+Given 2026-12-30, after each level was drawn on TradingView's own candles (see the next section).
 
 | # | Yes or no | Why |
 |---|---|---|
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4 | | |
-| 5 | | |
-| 6 | | |
-| 7 | | |
-| 8 | | |
-| 9 | | |
-| 10 | | |
+| 1 | Yes | "1 is good." He first said no ("it's broken") while checking by hand, before it was drawn |
+| 2 | No | Only 2 candles between the touches. Not enough time for it to form |
+| 3 | Yes | Good |
+| 4 | Yes | Good |
+| 5 | Yes | Good. "I like it" |
+| 6 | Yes | Good |
+| 7 | Yes | Good |
+| 8 | Shape yes, board no | It got broken, so not that good |
+| 9 | No | Same as row 2. It needs more gap between the touches |
+| 10 | Kind of | "Kinda good, maybe low score." Lots of candles at the same level, but not significant |
+
+His two general points:
+
+- There should be a gap between touches, because sometimes there is not enough time for the level to form.
+- "Significant" in his words: the candles in between hit the same level and stop.
+
+## The TradingView check, 2026-12-30
+
+Each level was drawn on Edwin's signed-in TradingView chart at the script's price, and TradingView's high or low was read at every touch. Forex is OANDA, futures are the CME feeds, 10 minutes delayed.
+
+| # | Level | Yahoo touches | TradingView, same candles | Gap | On TradingView |
+|---|---|---|---|---|---|
+| 1 | USDCHF 1D EQL 0.76290 | 0.76290, 0.76290 | 0.76084, 0.76292 | 21 pips, then 0 | The two lows are 21 pips apart, more than the ± of 12 |
+| 2 | ES 15m EQL 7,446.50 | 7,447.50, 7,446.50 | 7,447.50, 7,446.50 | None | Same |
+| 3 | AUDUSD 4H EQL 0.64800 | 0.64800, 0.64800 | 0.64772, 0.64756 | 3 and 4 pips | Equal, at 0.64756 |
+| 4 | CL 15m EQH 81.41 | 81.41, 81.34, 81.34, 81.37 | 81.41, 81.34, 81.34, 81.37 | None | Same |
+| 5 | NQ 15m EQH 28,262.25 | 28,258.50, 28,262.25 | 28,258.50, 28,262.25 | None | Same |
+| 6 | GC 1D EQL 3,581.6 | 3,594.8, 3,581.6 | 3,594.8, 3,581.6 | None | Same. Broken by the Dec 29 session, which closed at 3,556.2 |
+| 7 | EURUSD 1H EQH 1.06826 | 1.06815, 1.06826 | 1.06786, 1.06802 | 3 and 2 pips | Equal and swept in the same candle, 2 to 3 pips lower |
+| 8 | GBPJPY 4H EQH 207.016 | 207.002, 206.997, 207.016 | 207.012, 207.006, 207.028 | About 1 pip | Equal. Broken in the same candle, Dec 24 10:00 UTC |
+| 9 | NQ 1H EQL 27,371.00 | 27,371.00, 27,372.00 | 27,371.00, 27,372.00 | None | Same |
+| 10 | EURAUD 1D EQH 1.74555 | 1.74555, 1.74461 | 1.74568, 1.74686 | 1 and 22 pips | Equal, at 1.74686, 13 pips higher |
+
+- Futures: Yahoo matched TradingView to the tick on all 13 touches.
+- Forex: off on 10 of 11 touches. On 45 ordinary EURUSD 1H candles from Dec 28 to 30, Yahoo's highs were 2.3 pips above TradingView's on a typical candle and its lows 3.0 pips above. The 1H ± for EURUSD is 2 pips.
+- Yahoo's forex feed sometimes repeats a price. On Dec 29 it gave EURUSD a low of exactly 1.06678 for four 1H candles in a row, where TradingView showed four different lows.
+- Crypto and the DAX were not checked.
+
+## What the answers decide
+
+| # | Point | After the answers |
+|---|---|---|
+| 1 | Pivot size | No change. Every level he liked was found with 2 candles each side |
+| 2 | Touches only 3 candles apart | Decided 2026-12-30: two touches need at least 3 candles in between (`MIN_BARS_BETWEEN_TOUCHES = 4`). Rows 2 and 9 are no longer levels, rows 4 and 10 stay as shown. It leaves 183 untouched levels. The code had 5 from 2026-12-28, which left 158, dropped row 10 and took one touch off row 4 |
+| 3 | Swept against broken | Decided 2026-12-30: both come off the board. Both labels stay in the database |
+| 4 | Tapped levels | Decided 2026-12-30: they stay on the board, with a mark |
+| 5 | Age | Row 1 is 11 months old and he called it good. No limit |
+| 6 | Yahoo against TradingView prices | Measured, see above. He called forex rows 1, 3 and 7 good with the line drawn at Yahoo's price. Whether to change the forex source is open |
+| 7 | New: "significant" | From row 10. The closest part of the score is Clear swings (row 10 scores 57 there). Whether it should weigh more is open |
 
 ## The six open points
 

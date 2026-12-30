@@ -247,8 +247,8 @@ def low_levels(valleys, tolerance, apart=6):
     return candles, levels_on(group_levels(find_pivots(candles), candles, tolerance), "low")
 
 
-def test_spacing_setting_is_five_candles():
-    assert MIN_BARS_BETWEEN_TOUCHES == 5
+def test_spacing_setting_is_four_candles():
+    assert MIN_BARS_BETWEEN_TOUCHES == 4
 
 
 def test_two_equal_highs_make_one_level():
@@ -278,27 +278,30 @@ def test_highs_exactly_the_tolerance_apart_count():
     assert len(levels) == 1
 
 
-def test_highs_closer_than_five_candles_are_one_touch_not_a_level():
-    for apart in (3, 4):
-        candles, levels = high_levels([20, 20], tolerance=1, apart=apart)
-        assert levels == []
-    candles, levels = high_levels([20, 20], tolerance=1, apart=5)
+def test_highs_with_two_candles_between_are_one_touch_not_a_level():
+    candles, levels = high_levels([20, 20], tolerance=1, apart=3)
+    assert levels == []
+
+
+def test_highs_with_three_candles_between_are_a_level():
+    candles, levels = high_levels([20, 20], tolerance=1, apart=4)
     assert len(levels) == 1
+    assert levels[0]["touch_times"] == [candles.index[2], candles.index[6]]
 
 
 def test_a_close_second_high_that_is_higher_replaces_the_first():
-    # 20, then 20.3 only 4 candles later (same swing), then 20.3 again 6 candles on.
-    candles, levels = high_levels([20, 20.3, 20.3], tolerance=0.5, apart=[4, 6])
+    # 20, then 20.3 only 3 candles later (same swing), then 20.3 again 6 candles on.
+    candles, levels = high_levels([20, 20.3, 20.3], tolerance=0.5, apart=[3, 6])
     assert len(levels) == 1
-    assert levels[0]["touch_times"] == [candles.index[6], candles.index[12]]
+    assert levels[0]["touch_times"] == [candles.index[5], candles.index[11]]
     assert levels[0]["touch_prices"] == [20.3, 20.3]
     assert levels[0]["spread"] == 0
 
 
 def test_a_close_second_high_that_is_lower_is_ignored():
-    candles, levels = high_levels([20, 19.8, 20], tolerance=0.5, apart=[4, 6])
+    candles, levels = high_levels([20, 19.8, 20], tolerance=0.5, apart=[3, 6])
     assert len(levels) == 1
-    assert levels[0]["touch_times"] == [candles.index[2], candles.index[12]]
+    assert levels[0]["touch_times"] == [candles.index[2], candles.index[11]]
     assert levels[0]["touch_prices"] == [20, 20]
     assert levels[0]["spread"] == 0
 
@@ -342,8 +345,8 @@ def test_lows_within_tolerance_use_the_lower_price():
     assert levels[0]["spread"] == pytest.approx(0.4)
 
 
-def test_lows_closer_than_five_candles_are_one_touch():
-    candles, levels = low_levels([10, 10], tolerance=1, apart=4)
+def test_lows_with_two_candles_between_are_one_touch():
+    candles, levels = low_levels([10, 10], tolerance=1, apart=3)
     assert levels == []
 
 
@@ -467,8 +470,9 @@ def test_tightness_points():
 
 
 def test_timeframe_points():
-    points = [score_for([100, 100], [95], timeframe=tf)["timeframe"] for tf in ("15m", "1h", "4h", "1d")]
-    assert points == [40, 60, 80, 100]
+    timeframes = ("15m", "1h", "4h", "1d", "1w")
+    points = [score_for([100, 100], [95], timeframe=tf)["timeframe"] for tf in timeframes]
+    assert points == [20, 40, 60, 80, 100]
 
 
 def test_rejection_points():
@@ -495,9 +499,11 @@ def test_rejection_for_equal_lows():
 
 
 def test_total_matches_the_example_in_the_plan():
-    # Silver 4H on the saved board: Touches 88, Lines up 57, Timeframe 80, Clear swings 100.
+    # Silver 4H on the saved board: Touches 88, Lines up 57, Clear swings 100.
+    # The board's mockup gave 4H 80 points and showed 81. 4H is 60 since 2026-12-30.
+    # 0.35 x 88 + 0.25 x 57 + 0.20 x 60 + 0.20 x 100 = 77.05
     result = score_for([100, 99.57, 100, 100], [90, 90, 90], timeframe="4h")
-    assert result == {"touches": 88, "tightness": 57, "timeframe": 80, "rejection": 100, "score": 81}
+    assert result == {"touches": 88, "tightness": 57, "timeframe": 60, "rejection": 100, "score": 77}
 
 
 # ---------- all the maths together ----------
@@ -509,7 +515,7 @@ def test_candles_to_scored_level():
     assert level_state(levels[0], candles, tolerance=1) == "untouched"
     score = score_level(levels[0], candles, compute_atr(candles), tolerance=1, timeframe="1h")
     # Pullback of 11 against an ATR of 34/9 is 2.9 ATRs: full marks.
-    assert score == {"touches": 45, "tightness": 100, "timeframe": 60, "rejection": 100, "score": 73}
+    assert score == {"touches": 45, "tightness": 100, "timeframe": 40, "rejection": 100, "score": 69}
 
 
 def test_find_levels_gives_rows_ready_to_save():
@@ -530,9 +536,9 @@ def test_find_levels_gives_rows_ready_to_save():
     # ATR at the last candle is 3, so the ± is 0.2 x 3 = 0.6, rounded to half units: 1.
     assert row["tolerance"] == 1
     assert row["state"] == "untouched"
-    assert row["score"] == 73
+    assert row["score"] == 69
     assert [row[part] for part in ("score_touches", "score_tightness", "score_timeframe",
-                                   "score_rejection")] == [45, 100, 60, 100]
+                                   "score_rejection")] == [45, 100, 40, 100]
 
 
 def test_find_levels_with_no_candles():

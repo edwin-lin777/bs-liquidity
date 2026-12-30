@@ -1,6 +1,6 @@
 import pandas as pd
 
-from scan import MARKETS, save_results
+from scan import MARKETS, build_1w, save_results
 
 
 class FakeTable:
@@ -52,7 +52,8 @@ def save(results):
 
 
 def good(symbol, levels):
-    return {"symbol": symbol, "candles": {}, "levels": levels, "problem": None, "last_price": 1.0}
+    return {"symbol": symbol, "candles": {}, "levels": levels, "problem": None,
+            "last_price": 1.0, "atr_1h": 12.5}
 
 
 def bad(symbol, levels):
@@ -87,3 +88,82 @@ def test_markets_are_saved_with_their_unit_size():
     nq = next(row for row in rows if row["symbol"] == "NQ")
     assert nq["unit_size"] == 1
     assert next(row for row in rows if row["symbol"] == "EURUSD")["unit_size"] == 0.0001
+
+
+def test_a_good_market_saves_its_price_and_1h_atr():
+    db = save([good("NQ", [])])
+    rows = db.calls("market_status", "upsert")[0]["rows"]
+    assert rows == [{"market": "NQ", "last_price": 1.0, "atr_1h": 12.5,
+                     "last_good_update": NOW.isoformat(), "stale": False}]
+
+
+def test_a_failed_market_only_gets_the_stale_flag():
+    # Nothing else is sent, so its last good price, ATR and time stay as they were.
+    db = save([bad("ES", [])])
+    rows = db.calls("market_status", "upsert")[0]["rows"]
+    assert rows == [{"market": "ES", "stale": True}]
+
+
+# ---------- build_1w ----------
+
+def daily(first_day, count, stamp="00:00", skip=()):
+    """Daily candles from first_day on. Candle n has high 10 + n, low 5 - n, open n, close n + 0.5."""
+    days = [day for day in pd.date_range(first_day, periods=count, freq="D") if str(day.date()) not in skip]
+    times = pd.DatetimeIndex([pd.Timestamp(f"{day.date()} {stamp}", tz="UTC") for day in days], name="time")
+    n = range(len(days))
+    return pd.DataFrame({"open": [float(i) for i in n], "high": [10.0 + i for i in n],
+                         "low": [5.0 - i for i in n], "close": [i + 0.5 for i in n]}, index=times)
+
+
+MONDAY = "2026-12-07"  # a Monday
+
+
+def weekdays(first_day, weeks):
+    weekend = [str(day.date()) for day in pd.date_range(first_day, periods=7 * weeks, freq="D") if day.dayofweek > 4]
+    return daily(first_day, 7 * weeks - 2, skip=weekend)
+
+
+def test_five_days_make_one_week():
+    week = build_1w(weekdays(MONDAY, 1), "Forex")
+    assert len(week) == 1
+    assert week.index[0] == pd.Timestamp(MONDAY, tz="UTC")
+    row = week.iloc[0]
+    assert (row["open"], row["high"], row["low"], row["close"]) == (0.0, 14.0, 1.0, 4.5)
+
+
+def test_a_week_still_running_is_left_out():
+    candles = weekdays(MONDAY, 2).iloc[:8]  # one full week, then Monday to Wednesday
+    week = build_1w(candles, "Forex")
+    assert list(week.index) == [pd.Timestamp(MONDAY, tz="UTC")]
+
+
+def test_a_first_week_we_only_have_part_of_is_left_out():
+    candles = weekdays(MONDAY, 2).iloc[2:]  # starts on a Wednesday
+    week = build_1w(candles, "Forex")
+    assert list(week.index) == [pd.Timestamp("2026-12-14", tz="UTC")]
+
+
+def test_crypto_weeks_run_to_sunday():
+    assert len(build_1w(daily(MONDAY, 5), "Crypto")) == 0
+    week = build_1w(daily(MONDAY, 7), "Crypto")
+    assert len(week) == 1
+    assert week.iloc[0]["close"] == 6.5
+
+
+def test_a_day_stamped_late_the_evening_before_lands_in_the_right_week():
+    # In summer Yahoo stamps Monday's forex candle at Sunday 23:00 UTC.
+    candles = daily("2026-07-05", 5, stamp="23:00")  # Sunday 23:00 to Thursday 23:00
+    week = build_1w(candles, "Forex")
+    assert list(week.index) == [pd.Timestamp("2026-07-06", tz="UTC")]
+    assert week.iloc[0]["open"] == 0.0
+
+
+def test_a_week_with_a_holiday_friday_closes_when_the_next_week_starts():
+    candles = weekdays(MONDAY, 2).iloc[:6].drop(pd.Timestamp("2026-12-11", tz="UTC"))  # no Friday, then Monday
+    week = build_1w(candles, "Forex")
+    assert list(week.index) == [pd.Timestamp(MONDAY, tz="UTC")]
+    assert week.iloc[0]["close"] == 3.5
+
+
+def test_no_daily_candles_gives_no_weeks():
+    assert build_1w(daily(MONDAY, 0), "Forex").empty
