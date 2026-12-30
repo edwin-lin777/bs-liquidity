@@ -18,11 +18,35 @@ Exported 2026-12-28 from the planning chats. This is the handoff for building. R
 
 ## 3. Where things stand
 
-- Local folder: `BS Liquidity` on Edwin's Windows desktop (PowerShell).
-- GitHub repo: `edwin-lin777/bs-liquidity`, public, personal account.
-- `web/` exists (made with `create-next-app`). `@supabase/supabase-js` is installed inside `web`.
-- No backend code exists yet.
-- Not yet created: Supabase project, Vercel project, Resend account.
+Checked against the repo on 2026-12-29.
+
+- Local folder: `BS Liquidity\bs-liquidity` on Edwin's Windows desktop (PowerShell). The repo is the inner folder.
+- GitHub repo: `edwin-lin777/bs-liquidity`, public, personal account. Branch `main`, 9 commits, the last on 2026-12-28.
+- Supabase project: created. Read on 2026-12-29: 25 markets, about 60,000 candles, 13 runs logged since 2026-12-28.
+- The database is ahead of the repo. It already has a `levels` table (913 rows, all written by one run on 2026-12-28) and a `unit_size` column on `markets`. The SQL and the script changes that made them are not in the repo or on GitHub.
+- Those 913 levels were made with older settings. None has touches closer than 5 candles, and the current rule allows 3.
+- Vercel project, Resend account: cannot be seen from the repo. Edwin to confirm.
+- Where work stopped (2026-12-30): Edwin is checking 10 real levels on TradingView. See `LEVELS_CHECK.md`. No code changes until he answers.
+
+| Part | State |
+|---|---|
+| Intake: `load_candles`, `fetch_candles`, `fetch_with_retry`, `build_4h`, `check_candles` | Built |
+| Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 62 tests in `job/tests/test_levels.py`. The run does not call them yet |
+| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built for candles only. A run fetches, checks and saves candles, each market's status and one run row. It finds no levels |
+| Migration 001 | Creates `markets`, `candles`, `market_status`, `runs`. It has no `levels` table and no `pivots` table |
+| Timer | `.github/workflows/scan.yml`, set to every 15 minutes at :05, :20, :35 and :50. The `runs` table shows only 13 runs in the first two days, hours apart |
+| The board | Built in `web/app/board`, on made-up data from `web/lib/sample.ts`. The approved source is saved in `web/design/board.html` |
+| Landing page | Built in `web/app/page.tsx` |
+| Reading from Supabase | Not built. `web/lib/supabase.ts` does not exist. `web/lib/data.ts` holds the types and reads from `sample.ts` |
+| Logins, email, alerts | Not built |
+
+What is missing before the board can show real levels:
+
+1. Done 2026-12-29: `supabase/migrations/002_levels.sql` records the `levels` table and `markets.unit_size` that the database already has.
+2. The run calling the maths and saving levels. The levels in the database have not changed since 2026-12-28.
+3. `markets.unit_size` exists in the database but not in migration 001, and `save_results` in the repo does not send it. There is no price step anywhere.
+4. `market_status.atr_1h` and `market_status.tolerance` are never filled. The board uses the first to break ties in the ranking and the second in the ± popover.
+5. `web/lib/supabase.ts`, then one changed line in `web/lib/data.ts`.
 
 ## 4. Stack
 
