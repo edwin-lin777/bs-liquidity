@@ -9,6 +9,37 @@ Two things in the older notes will mislead you:
 - `CLAUDE.md` says the notes live in a `notes` folder. They do not. `BOARD.md`, `DESIGN.md` and `HISTORY.md` sit at the top of the repo.
 - `PLAN.md` section 3 says reading from Supabase, logins and email are "not built". They are built and live. For the frontend and the emails, trust this file and `BOARD.md`.
 
+## Prompt to paste into a new Claude session
+
+Open the repo folder in the editor, open Claude, and paste this as the first message.
+
+```text
+I am picking up BS Liquidity on a different computer. It was built with Claude Code on my desktop PC.
+
+First, read these in order and do not change anything yet:
+1. CLAUDE.md, for how to work with me.
+2. HANDOVER.md, for what is live, what is easy to break and what is left.
+3. BOARD.md, DESIGN.md or PLAN.md only when the task touches them. Where PLAN.md and HANDOVER.md disagree, HANDOVER.md is right.
+
+Then check this computer and tell me what is missing. Fix nothing that involves accounts or keys.
+- Run git pull. Tell me if main matches origin/main and if anything is uncommitted.
+- Show me git config user.name and user.email. Commits must show me as the only author. Do not change them yourself.
+- Check that .env at the top of the repo and web/.env.local exist. They are not on GitHub. If one is missing, tell me and I will copy it from my PC. Never print, paste or commit what is in them.
+- Check Python 3.12 and Node are installed. In job, install requirements.txt and pytest, then run the tests. 176 should pass. In web, run npm install, then npx tsc --noEmit and npm run lint.
+
+Rules, some of which are not in CLAUDE.md:
+- No "Co-Authored-By: Claude" or "Generated with Claude Code" lines in commits or pull requests. Never pass --author.
+- Commit and push only when I ask.
+- You do not need to stop after every function. Build the agreed steps through, then double check and show me the output.
+- Plain words, no em dashes, tables for comparisons.
+- npm commands run inside web, never at the top of the repo.
+- Do not create accounts or change settings on GitHub, Vercel, Supabase, Resend or Google Cloud. Tell me what to click.
+- The secret key and the Resend key never go in web. The site uses only the Supabase address and the publishable key.
+- Do not redesign the board or the landing page.
+
+When you are done, give me one short table: what is set up, what is missing, and what HANDOVER.md says is left. Then wait for me to say what to work on.
+```
+
 ## 1. What is live
 
 The site is at `https://www.bs-liquidity.com`. The address without `www` forwards to it. Google sign-in matches the address letter for letter, so the `www` matters.
