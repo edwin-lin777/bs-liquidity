@@ -9,7 +9,7 @@ import pandas as pd
 import yfinance as yf
 from dotenv import load_dotenv
 from supabase import create_client
-from yfinance.exceptions import YFDataException, YFRateLimitError
+from yfinance.exceptions import YFDataException, YFPricesMissingError, YFRateLimitError
 
 # symbol, name, group, Yahoo ticker, TradingView symbol, unit, decimals,
 # and what one unit is worth in price (one pip, one handle)
@@ -72,6 +72,10 @@ DAY_START = {
 FIRST_FETCH = {"15m": "5d", "1h": "60d", "1d": "1y"}
 LATER_FETCH = {"15m": "5d", "1h": "5d", "1d": "1mo"}
 
+# Yahoo sometimes has nothing for a short window and answers a longer one.
+# On 2026-12-30 every futures market did this. Asked once, when the first try is empty.
+LONGER_FETCH = {"15m": "1mo", "1h": "1mo"}
+
 # Daily history fetched once per market to build its first weekly candles.
 WEEKLY_HISTORY = "5y"
 
@@ -81,8 +85,8 @@ CANDLES_TO_LOAD = 300
 
 SAVE_CHUNK = 1000  # rows sent to Supabase per request
 
-# Markets in a row that hit an error before the run stops asking Yahoo.
-STOP_AFTER_ERRORS = 3
+# Markets in a row that Yahoo refused, after all retries, before the run stops asking.
+STOP_AFTER_BLOCKED = 3
 
 # Candles each side that a swing high or low must beat.
 PIVOT_BARS = 2
@@ -157,9 +161,10 @@ def fetch_candles(ticker, timeframe, period):
 
     # Yahoo's futures prices run about 10 minutes late, so the clock can't tell us
     # a candle is finished. Yahoo's last trade time can.
-    last_trade = pd.Timestamp(
-        market.history_metadata["regularMarketTime"], unit="s", tz="UTC"
-    )
+    # The reply already holds it. yfinance's public history_metadata would make a
+    # second request to Yahoo for daily candles, so this reads the first reply.
+    reply = market._price_history._history_metadata
+    last_trade = pd.Timestamp(reply["regularMarketTime"], unit="s", tz="UTC")
     closes_at = candles.index + CANDLE_LENGTH[timeframe]
     return candles[closes_at <= last_trade]
 
@@ -169,6 +174,12 @@ def fetch_with_retry(ticker, timeframe, period):
     for attempt in range(1, MAX_TRIES + 1):
         try:
             return fetch_candles(ticker, timeframe, period)
+        except YFPricesMissingError:
+            longer = LONGER_FETCH.get(timeframe)
+            if longer is None or longer == period:
+                raise
+            print(f"{ticker} {timeframe}: nothing for {period}, asking for {longer}")
+            period = longer
         except RETRY_ERRORS as error:
             response = getattr(error, "response", None)
             status = getattr(response, "status_code", 0)
@@ -521,7 +532,7 @@ def scan_market(db, market, now):
     symbol, _, group, ticker = market[:4]
     unit_size = market[7]
     result = {"symbol": symbol, "candles": {}, "levels": [], "problem": None,
-              "errored": False, "last_price": None, "atr_1h": None}
+              "blocked": False, "last_price": None, "atr_1h": None}
     try:
         for timeframe in ("15m", "1h", "4h", "1d", "1w"):
             stored = load_candles(db, symbol, timeframe)
@@ -564,7 +575,8 @@ def scan_market(db, market, now):
                     result["atr_1h"] = float(compute_atr(recent).iloc[-1])
     except Exception as error:
         result["problem"] = f"{type(error).__name__}: {error}"
-        result["errored"] = True
+        # Only refusals count toward stopping the run. "No data" for one market does not.
+        result["blocked"] = isinstance(error, RETRY_ERRORS)
     return result
 
 
@@ -575,14 +587,14 @@ def main():
     started = pd.Timestamp.now("UTC")
 
     results = []
-    errors_in_a_row = 0
+    blocked_in_a_row = 0
     for market in MARKETS:
-        if errors_in_a_row == STOP_AFTER_ERRORS:
+        if blocked_in_a_row == STOP_AFTER_BLOCKED:
             results.append({"symbol": market[0], "candles": {},
                             "problem": "not scanned, run stopped early"})
             continue
         result = scan_market(db, market, started)
-        errors_in_a_row = errors_in_a_row + 1 if result["errored"] else 0
+        blocked_in_a_row = blocked_in_a_row + 1 if result["blocked"] else 0
         results.append(result)
 
     try:

@@ -32,7 +32,7 @@ Checked against the repo on 2026-12-29. Updated 2026-12-30, after the desktop PC
 |---|---|
 | Intake: `load_candles`, `fetch_candles`, `fetch_with_retry`, `build_4h`, `check_candles` | Built |
 | Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 70 tests in `job/tests/test_levels.py`. `find_levels` chains them and the run calls it |
-| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 13 tests in `job/tests/test_scan.py`, 7 of them for `build_1w`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
+| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 21 tests in `job/tests/test_scan.py`: saving, `build_1w`, fetching with Yahoo faked, and `main`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
 | Migration 001 | Creates `markets`, `candles`, `market_status`, `runs`. It has no `levels` table and no `pivots` table |
 | Timer | `.github/workflows/scan.yml`, set to every 15 minutes at :05, :20, :35 and :50. The `runs` table shows only 13 runs in the first two days, hours apart |
 | The board | Built in `web/app/board`, on made-up data from `web/lib/sample.ts`. The approved source is saved in `web/design/board.html` |
@@ -274,6 +274,8 @@ Edwin does not need to read the frontend. Do not redesign it.
 
 - yfinance is unofficial. Yahoo throttles by IP with no published limits, and its data is for personal use. At 96 runs a day the script must retry, fetch only what changed, and keep the last good data when a run fails.
 - Plan to move to a licensed data feed before charging. Real CME futures data with display rights is far too expensive at a $5 price.
+- On 2026-12-30 Yahoo returned no data for every futures market when asked for 5 days of 15m or 1H candles, while a month's window worked. The run then stopped after three failures in a row and never reached crypto. Since 2026-12-31 an empty short window is asked again once as a longer one (`LONGER_FETCH`), and only refusals from Yahoo, not "no data", count toward stopping a run early.
+- GitHub's own timer ran the scan every 4 to 9 hours in its first three days, not every 15 minutes. All its runs succeeded, so Yahoo was not blocking GitHub. `supabase/migrations/004_timer.sql` has Supabase start the run instead.
 - GitHub scheduled runs can be late. If runs are often late, Supabase's own timer can start the GitHub run.
 - Vercel's free plan is non-commercial. Moving to Pro is part of turning on charging.
 - Supabase free projects pause after 7 days of low activity. A script writing every 15 minutes should keep it active.
