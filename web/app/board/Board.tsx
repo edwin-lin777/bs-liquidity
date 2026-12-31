@@ -10,14 +10,17 @@ import Emails, { EMAILS_PENDING_KEY } from "./Emails";
 import type { EmailStep } from "./Emails";
 import MarketIcon from "./MarketIcon";
 import {
+  CLOSENESS,
   GROUPS,
   SCORE_PARTS,
   TF_LABEL,
   TIMEFRAMES,
   byKey,
+  candlesAway,
   formatAge,
   formatPrice,
   inUnits,
+  isThisClose,
   levelId,
   mergeTimeframes,
   reason,
@@ -26,7 +29,7 @@ import {
   tradingViewUrl,
   updatedText,
 } from "./helpers";
-import type { Row } from "./helpers";
+import type { Closeness, Row } from "./helpers";
 import { HINT_KEY, WATCHLIST_KEY, read, store, useStored, useStoredList } from "./stored";
 
 const GITHUB_URL = "https://github.com/edwin-lin777/bs-liquidity";
@@ -304,6 +307,7 @@ type View = {
   group: string;
   timeframes: Timeframe[];
   side: Side | "both";
+  closeness: Closeness;
   search: string;
   limit: number;
   help: boolean;
@@ -361,7 +365,8 @@ export default function Board({
         inGroup &&
         market.symbol.includes(search) &&
         view.timeframes.includes(level.timeframe) &&
-        (view.side === "both" || level.side === view.side)
+        (view.side === "both" || level.side === view.side) &&
+        isThisClose(candlesAway(level, statusOf[level.market]), view.closeness)
       );
     });
     return mergeTimeframes(kept, marketOf);
@@ -382,6 +387,7 @@ export default function Board({
         group: "All",
         timeframes: TIMEFRAMES,
         side: "both",
+        closeness: "any",
         search: "",
         limit: ROWS_PER_PAGE,
         help: false,
@@ -534,6 +540,19 @@ export default function Board({
               key={value}
               className={view.side === value ? "on" : undefined}
               onClick={() => change({ side: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="seg">
+          {CLOSENESS.map(([value, label]) => (
+            <button
+              type="button"
+              key={value}
+              className={view.closeness === value ? "on" : undefined}
+              title="How far price is from the level, counted in typical candles of that timeframe"
+              onClick={() => change({ closeness: value, limit: ROWS_PER_PAGE })}
             >
               {label}
             </button>

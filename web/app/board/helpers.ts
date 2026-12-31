@@ -23,6 +23,36 @@ export const SCORE_PARTS: [ScorePart, string][] = [
   ["score_timeframe", "Timeframe"],
 ];
 
+export type Closeness = "any" | "super" | "kinda" | "far";
+
+export const CLOSENESS: [Closeness, string][] = [
+  ["any", "Any distance"],
+  ["super", "Super close"],
+  ["kinda", "Kinda close"],
+  ["far", "Far"],
+];
+
+// Distances are counted in typical candles of the level's own timeframe, so "close" means
+// close for someone trading that timeframe, whatever it is in pips.
+const SUPER_CLOSE_CANDLES = 3;
+const KINDA_CLOSE_CANDLES = 10;
+// The ± is this share of a typical candle. The same number as TOLERANCE_MULTIPLIER in job/scan.py.
+const TOLERANCE_SHARE = 0.2;
+
+/** How far price is from a level, in typical candles of the level's own timeframe. */
+export function candlesAway(level: Level, status: MarketStatus) {
+  const typicalCandle = level.tolerance / TOLERANCE_SHARE;
+  return typicalCandle ? Math.abs(level.price - status.last_price) / typicalCandle : 0;
+}
+
+/** Kinda close includes the super close ones. Far is everything beyond kinda close. */
+export function isThisClose(candles: number, wanted: Closeness) {
+  if (wanted === "super") return candles <= SUPER_CLOSE_CANDLES;
+  if (wanted === "kinda") return candles <= KINDA_CLOSE_CANDLES;
+  if (wanted === "far") return candles > KINDA_CLOSE_CANDLES;
+  return true;
+}
+
 export const levelId = (level: Level) =>
   [level.market, level.timeframe, level.side, level.first_touch].join("|");
 

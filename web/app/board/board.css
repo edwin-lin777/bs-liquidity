@@ -5,7 +5,7 @@
 @keyframes board-in { from { opacity: 0; } }
 
 .ap {
-  --bg: #fff; --panel: #fff; --chart: #f6f7f9; --row: #f4f5f7; --sel: #edf0f4; --line: #e3e5e9; --soft: #eff0f2; --ink: #15181c; --mut: #5d646d; --dim: #b3b8c0; --eqh: #a15c00; --eql: #0b6bcb; --num: var(--font-geist-mono), ui-monospace, monospace;
+  --bg: #fff; --panel: #fff; --chart: #f6f7f9; --row: #f4f5f7; --sel: #edf0f4; --line: #e3e5e9; --soft: #eff0f2; --ink: #15181c; --mut: #5d646d; --dim: #b3b8c0; --eqh: #0b6bcb; --eql: #c62a2f; --num: var(--font-geist-mono), ui-monospace, monospace;
   animation: board-in .24s ease-out;
   min-width: 1120px; min-height: 100vh; display: flex; flex-direction: column;
   font-family: var(--font-geist-sans), system-ui, sans-serif; font-size: 13px; color: var(--ink); background: var(--bg);

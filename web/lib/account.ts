@@ -15,7 +15,7 @@ export const START_SETTINGS: EmailSettings = {
   clean: "decent",
 };
 /** The lowest score a level needs for each "how clean" choice. */
-export const CLEAN_SCORE: Record<Clean, number> = { super: 65, decent: 50, kinda: 0 };
+export const CLEAN_SCORE: Record<Clean, number> = { super: 60, decent: 50, kinda: 0 };
 
 function client() {
   if (!db) throw new Error("Supabase is not set up");
