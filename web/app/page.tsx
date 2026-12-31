@@ -325,7 +325,7 @@ export default function Home() {
             </a>
           </div>
           <p className="mono rv" style={{ fontSize: 12, letterSpacing: ".04em", color: "var(--soft)" }}>
-            Free, open source, no account
+            Free and open source
           </p>
         </div>
       </section>

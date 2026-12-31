@@ -29,6 +29,15 @@ function check(error: { message: string } | null) {
 // Where Supabase sends the visitor back to. The address must be on the project's Redirect URLs list.
 const backToBoard = () => window.location.origin + "/board";
 
+/** A quick guess, before Supabase has answered: does this browser remember a sign-in? */
+export function hasStoredSession() {
+  try {
+    return Object.keys(localStorage).some((key) => key.startsWith("sb-") && key.endsWith("-auth-token"));
+  } catch {
+    return false;
+  }
+}
+
 /** Reports who is signed in, now and whenever it changes. Returns a function that stops the reports. */
 export function watchAccount(onChange: (account: Account | null) => void) {
   if (!db) return () => {};

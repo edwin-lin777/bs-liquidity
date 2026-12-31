@@ -124,6 +124,9 @@
   .btns .pri { background: var(--ink); color: #fff; }
   .btns .sec { box-shadow: inset 0 0 0 1px var(--line); }
 
+  /* The wall: the board shows through, blurred, until someone signs in. */
+  &.locked > header, &.locked > .tools, &.locked > .main, &.locked > footer { filter: blur(6px); pointer-events: none; user-select: none; }
+
   /* Get emails: sign in, pick markets, done */
   .veil { position: fixed; inset: 0; z-index: 20; display: grid; justify-items: center; align-items: start; padding: 24px; overflow: auto; background: rgba(21, 24, 28, .4); }
   .ob { margin: auto 0; display: grid; gap: 16px; width: min(var(--w, 440px), 100%); padding: 28px; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 2px 6px rgba(20, 26, 33, .12), 0 24px 60px rgba(20, 26, 33, .28); }

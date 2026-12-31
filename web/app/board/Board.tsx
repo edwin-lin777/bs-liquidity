@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { START_SETTINGS, getEmailMarkets, getEmailSettings, watchAccount } from "@/lib/account";
+import { START_SETTINGS, getEmailMarkets, getEmailSettings, hasStoredSession, watchAccount } from "@/lib/account";
 import type { Account, EmailSettings } from "@/lib/account";
 import { IS_SAMPLE, getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
@@ -303,6 +303,9 @@ function useNow() {
   );
 }
 
+// For a value that is read once and never changes while the page is open.
+const never = () => () => {};
+
 type View = {
   group: string;
   timeframes: Timeframe[];
@@ -424,6 +427,8 @@ export default function Board({
   }, [market, timeframe, loaded]);
 
   const [account, setAccount] = useState<Account | null>(null);
+  /** False until Supabase has said whether anyone is signed in. */
+  const [authKnown, setAuthKnown] = useState(false);
   /** The markets picked for the daily email. Empty means no email. */
   const [picks, setPicks] = useState<string[]>([]);
   const [settings, setSettings] = useState<EmailSettings>(START_SETTINGS);
@@ -434,14 +439,20 @@ export default function Board({
     () =>
       watchAccount((next) => {
         setAccount(next);
+        setAuthKnown(true);
         // The link in the daily email ends in ?emails, which opens the dialog.
         const asked = new URLSearchParams(window.location.search).has("emails");
         if (asked) window.history.replaceState(null, "", window.location.pathname);
         if (!next) {
           setPicks([]);
-          if (asked) setEmails("sign");
+          // Someone who came for the emails still gets the email choices, once they have signed in.
+          if (asked) store(EMAILS_PENDING_KEY, "1");
+          // Signed out: the sign-in box goes up and stays up. See `wall` below.
+          setEmails("sign");
           return;
         }
+        // Signed in: the sign-in box has done its job, and the board is theirs. Emails are a separate, optional step.
+        setEmails((now) => (now === "sign" ? null : now));
         const pending = read(EMAILS_PENDING_KEY) === "1";
         if (pending) store(EMAILS_PENDING_KEY, "");
         // Supabase must not be asked anything from inside this report, so the read waits a moment.
@@ -460,7 +471,16 @@ export default function Board({
     [],
   );
 
+  // The board is free but needs an account. Until Supabase answers, go by whether this browser
+  // remembers a sign-in, so a member's board does not flash blurred on every visit.
+  const remembered = useSyncExternalStore(never, hasStoredSession, () => false);
+  const signedIn = authKnown ? account !== null : remembered;
+  // Without the Supabase values there are no accounts, so there is no wall either.
+  const locked = !IS_SAMPLE && !signedIn;
+  const wall = locked && authKnown;
+
   const closeEmails = () => {
+    if (wall) return;
     setEmails(null);
     emailsButton.current?.focus();
   };
@@ -479,8 +499,8 @@ export default function Board({
   const fresh = status.filter((s) => !s.stale).length;
 
   return (
-    <div className="ap">
-      <header className="top">
+    <div className={locked ? "ap locked" : "ap"}>
+      <header className="top" inert={locked}>
         <Link className="word" href="/">
           <Logo size={22} />
           <span>BS Liquidity</span>
@@ -520,7 +540,7 @@ export default function Board({
         </a>
       </header>
 
-      <div className="tools">
+      <div className="tools" inert={locked}>
         <div className="seg">
           {TIMEFRAMES.map((tf) => (
             <button
@@ -561,7 +581,7 @@ export default function Board({
         <span className="cnt">{rows.length} levels</span>
       </div>
 
-      <div className="main">
+      <div className="main" inert={locked}>
         <section className="tbl">
           {!hintDismissed && (
             <div className="hint">
@@ -666,7 +686,7 @@ export default function Board({
         </aside>
       </div>
 
-      <footer className="status">
+      <footer className="status" inert={locked}>
         {IS_SAMPLE ? (
           <span className="upd off">Sample data</span>
         ) : (
@@ -677,10 +697,11 @@ export default function Board({
         </span>
       </footer>
 
-      {emails && (
+      {(emails || wall) && (
         <Emails
-          key={emails}
-          start={emails}
+          key={emails ?? "sign"}
+          start={emails ?? "sign"}
+          wall={wall}
           logo={<Logo size={22} />}
           markets={markets}
           levels={levels}

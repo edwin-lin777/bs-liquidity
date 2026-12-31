@@ -1,12 +1,11 @@
 "use client";
 
 // The "Get emails" dialog: sign in, pick markets, done. Source: design/board-desk.html.
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import {
   CLEAN_SCORE,
-  getEmailMarkets,
-  getEmailSettings,
   saveEmailMarkets,
   saveEmailSettings,
   sendSignInLink,
@@ -19,13 +18,16 @@ import type { Level, Market, MarketStatus, Timeframe } from "@/lib/data";
 import GoogleButton, { HAS_GOOGLE_BUTTON } from "./GoogleButton";
 import MarketIcon from "./MarketIcon";
 import { GROUPS, TF_LABEL, TIMEFRAMES, byKey, formatPrice, inUnits, levelId, mergeTimeframes, sideClass, sideText } from "./helpers";
-import { store } from "./stored";
 
-/** Set before leaving for Google, so the dialog reopens on the markets step once the visitor is back. */
+/** Set when a signed-out visitor follows the link in an email, so the email choices open once they have signed in. */
 export const EMAILS_PENDING_KEY = "bs-liquidity.emails-pending";
 
 // The same number the real email shows, LEVELS_PER_MARKET in job/emails.py.
 const LEVELS_PER_MARKET = 2;
+
+// "Email me a link" only reaches strangers once Resend is Supabase's mail sender (EMAIL_LOGIN_SETUP.md, step 7).
+// Until then it is hidden, so nobody is left waiting for an email that never comes. Then set this to true.
+const EMAIL_LINK_WORKS = false;
 
 export type EmailStep = "sign" | "markets" | "done";
 
@@ -53,6 +55,7 @@ const said = (error: unknown) => (error instanceof Error ? error.message : "Some
 
 export default function Emails({
   start,
+  wall,
   logo,
   markets,
   levels,
@@ -66,6 +69,8 @@ export default function Emails({
   onClose,
 }: {
   start: EmailStep;
+  /** True while the board is locked behind this box. Then it cannot be closed. */
+  wall: boolean;
   logo: ReactNode;
   markets: Market[];
   /** Already ranked, best first. */
@@ -120,24 +125,16 @@ export default function Emails({
 
   const withGoogle = () => {
     if (sample) return go("markets");
-    store(EMAILS_PENDING_KEY, "1");
     attempt(signInWithGoogle);
   };
 
-  const withGoogleToken = (token: string, nonce: string) =>
-    attempt(async () => {
-      await signInWithGoogleToken(token, nonce);
-      const [before, choices] = await Promise.all([getEmailMarkets(), getEmailSettings()]);
-      if (before.length) setPicked(before);
-      setSettings(choices);
-      go("markets");
-    });
+  // Once this succeeds the board hears about it and takes this box down. Nothing more to do here.
+  const withGoogleToken = (token: string, nonce: string) => attempt(() => signInWithGoogleToken(token, nonce));
 
   const withLink = () => {
     if (sample) return go("markets");
     const address = email.trim();
     if (!address.includes("@")) return setNote("Enter your email address.");
-    store(EMAILS_PENDING_KEY, "1");
     attempt(async () => {
       await sendSignInLink(address);
       setNote("Check your inbox for the sign-in link.");
@@ -187,7 +184,7 @@ export default function Emails({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ob" ref={box} role="dialog" aria-modal="true" aria-label="Get emails" style={{ "--w": WIDTH[step] } as CSSProperties}>
+      <div className="ob" ref={box} role="dialog" aria-modal="true" aria-label={step === "sign" ? "Sign in" : "Get emails"} style={{ "--w": WIDTH[step] } as CSSProperties}>
         {step === "sign" && (
           <>
             <span className="word">
@@ -195,8 +192,8 @@ export default function Emails({
               <span>BS Liquidity</span>
             </span>
             <div>
-              <h2>Sign in</h2>
-              <p>For the daily email. The board needs no account.</p>
+              <h2>Sign in to open the board</h2>
+              <p>It is free, and it takes one step.</p>
             </div>
             {HAS_GOOGLE_BUTTON && !sample ? (
               <GoogleButton width={384} onToken={withGoogleToken} onError={(error) => setNote(said(error))} />
@@ -206,25 +203,35 @@ export default function Emails({
                 Continue with Google
               </button>
             )}
-            <div className="or">or</div>
-            <form
-              className="mail"
-              onSubmit={(e) => {
-                e.preventDefault();
-                withLink();
-              }}
-            >
-              <input type="email" placeholder="you@example.com" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button type="submit" className="pri" aria-disabled={busy}>
-                Email me a link
-              </button>
-            </form>
+            {EMAIL_LINK_WORKS && (
+              <>
+                <div className="or">or</div>
+                <form
+                  className="mail"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    withLink();
+                  }}
+                >
+                  <input type="email" placeholder="you@example.com" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <button type="submit" className="pri" aria-disabled={busy}>
+                    Email me a link
+                  </button>
+                </form>
+              </>
+            )}
             <p className="fine">
               By signing in you agree to the <a href="/terms">terms</a> and the <a href="/privacy">privacy page</a>.
             </p>
-            <button type="button" className="skip" onClick={onClose}>
-              Not now
-            </button>
+            {wall ? (
+              <Link className="skip" href="/">
+                Back to the home page
+              </Link>
+            ) : (
+              <button type="button" className="skip" onClick={onClose}>
+                Not now
+              </button>
+            )}
           </>
         )}
 

@@ -45,7 +45,7 @@ export default function TermsPage() {
 
       <Section title="Your account">
         <ul>
-          <li>You do not need an account to use the board. You need one only for emails.</li>
+          <li>You need an account to use the board. Signing in is free.</li>
           <li>Keep your sign-in to yourself.</li>
           <li>
             Do not try to break the site, overload it, or copy its data in bulk by automated means. We may close

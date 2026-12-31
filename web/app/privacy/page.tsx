@@ -11,13 +11,17 @@ export default function PrivacyPage() {
     <Legal title="Privacy">
       <p>
         BS Liquidity lists equal highs and equal lows across 25 markets. This page says what the site keeps about you
-        and why. The short version: nothing unless you sign in, and then only what is needed to send you the emails
-        you asked for.
+        and why. The short version: nothing unless you sign in, and then only what is needed to sign you in and to
+        send you the emails you asked for.
       </p>
 
       <Section title="If you do not sign in">
         <ul>
-          <li>The board needs no account. Nothing about you is stored on our side.</li>
+          <li>
+            You can read the home page, this page and the terms without an account. Nothing about you is stored on
+            our side.
+          </li>
+          <li>The board itself needs an account. Signing in is free.</li>
           <li>
             Your starred markets, and whether you closed the hint at the top of the board, are saved in your own
             browser. They never leave your device.
