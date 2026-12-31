@@ -10,7 +10,7 @@
 | 4. Where the site lives | Done by Edwin in Supabase. Not checked from outside |
 | 5. Resend key and a test email | Done |
 | 6. Your own domain | Done. Resend shows `mail.bs-liquidity.com` as verified, and a test from it was accepted |
-| 7. "Email me a link" for everyone | **Not done.** Needs the Resend key typed into Supabase |
+| 7. "Email me a link" for everyone | **Not done.** Needs the Resend key typed into Supabase. The option is hidden on the site until then. After it is done, set `EMAIL_LINK_WORKS` to true in `web/app/board/Emails.tsx` |
 | 8. GitHub and Vercel | Done. The sender and site address are now written in `.github/workflows/emails.yml`, so the two GitHub variables are no longer read |
 
 Still open with Google: it does not show the app name and logo on the sign-in popup until the branding is verified. Ownership of `www.bs-liquidity.com` was proven on 2026-12-31 with the file `web/public/google7733f94ba82d9336.html`, which must stay in the repo. Google asks to wait 24 hours, then press **Verify branding** again on the Branding page. If it still says the logo "does not uniquely identify your brand", pick "I believe the issues found are incorrect" to ask for a person to look.

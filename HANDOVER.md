@@ -15,11 +15,11 @@ The site is at `https://www.bs-liquidity.com`. The address without `www` forward
 
 | Part | State |
 |---|---|
-| Board (`/board`) | Live, on real levels from Supabase |
+| Board (`/board`) | Live, on real levels from Supabase. Needs a sign-in: a signed-out visitor sees it blurred behind a sign-in box that cannot be closed, and after signing in with Google goes straight to the board. A soft wall, so the levels are still readable from the database |
 | Landing page (`/`) | Live |
 | Privacy and terms (`/privacy`, `/terms`) | Live |
 | Google sign-in | Live, and open to anyone with a Google account |
-| "Email me a link" sign-in | Built, but only works for Edwin until step 7 of `EMAIL_LOGIN_SETUP.md` is done |
+| "Email me a link" sign-in | Built but hidden, since it only works for Edwin until step 7 of `EMAIL_LOGIN_SETUP.md` is done. Then set `EMAIL_LINK_WORKS` to true in `web/app/board/Emails.tsx` |
 | Emails | Live, sent from `levels@mail.bs-liquidity.com` through Resend |
 | Scan | Runs on GitHub. Its timer is meant to fire every 15 minutes and in practice fires every 6 to 8 hours |
 
@@ -65,7 +65,7 @@ The secret key and the Resend key never go in `web/`. Without `web/.env.local` t
 
 ## 4. How the emails work
 
-- A user picks markets in the "Get emails" dialog on the board. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
+- Emails are optional. A signed-in user presses "Get emails" on the board and picks markets in that dialog. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
 - Nobody gets more than one levels email a day. The `emails` table allows one row per user per day, so the database enforces it.
 - A new user also gets one welcome email, once.
 - What counts as "new" is judged on the database's clock, not the computer's.
@@ -116,6 +116,6 @@ Work worth doing before advertising:
 
 Not proven yet:
 
-- A stranger signing in on the live site. Only Edwin's own account has.
+- A stranger signing in on the live site. Only Edwin's own account has. The wall itself was tested with a stand-in session in the browser, not with a real Google sign-in.
 - Saving an email choice from the dialog while signed in.
 - Edwin's Supabase "Site URL" and "Redirect URLs" settings. He set them. They cannot be read from outside.
