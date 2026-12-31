@@ -1,7 +1,21 @@
 // Signing in, and the markets a user picked for the daily email. Browser only.
+import type { Timeframe } from "./data";
 import { db } from "./supabase";
 
 export type Account = { email: string };
+
+export type Clean = "super" | "decent" | "kinda";
+export type EmailSettings = { daily: boolean; new_levels: boolean; timeframes: Timeframe[]; clean: Clean };
+
+// Both match job/emails.py: START_SETTINGS and CLEAN_SCORE there.
+export const START_SETTINGS: EmailSettings = {
+  daily: true,
+  new_levels: false,
+  timeframes: ["15m", "1h", "4h", "1d", "1w"],
+  clean: "decent",
+};
+/** The lowest score a level needs for each "how clean" choice. */
+export const CLEAN_SCORE: Record<Clean, number> = { super: 65, decent: 50, kinda: 0 };
 
 function client() {
   if (!db) throw new Error("Supabase is not set up");
@@ -61,4 +75,16 @@ export async function saveEmailMarkets(symbols: string[]) {
   if (removed.length) check((await client().from("email_markets").delete().in("market", removed)).error);
   // The table fills in user_id with whoever is signed in.
   if (added.length) check((await client().from("email_markets").insert(added.map((market) => ({ market })))).error);
+}
+
+/** The signed-in user's email choices, or the starting ones if they never saved any. */
+export async function getEmailSettings() {
+  const { data, error } = await client().from("email_settings").select("daily, new_levels, timeframes, clean").maybeSingle();
+  check(error);
+  return (data as EmailSettings | null) ?? START_SETTINGS;
+}
+
+export async function saveEmailSettings(settings: EmailSettings) {
+  // One row per user. The table fills in user_id, and a second save changes the same row.
+  check((await client().from("email_settings").upsert(settings, { onConflict: "user_id" })).error);
 }

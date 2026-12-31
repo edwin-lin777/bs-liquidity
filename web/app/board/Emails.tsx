@@ -3,12 +3,22 @@
 // The "Get emails" dialog: sign in, pick markets, done. Source: design/board-desk.html.
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { getEmailMarkets, saveEmailMarkets, sendSignInLink, signInWithGoogle, signInWithGoogleToken, signOut } from "@/lib/account";
-import type { Account } from "@/lib/account";
-import type { Level, Market, MarketStatus } from "@/lib/data";
+import {
+  CLEAN_SCORE,
+  getEmailMarkets,
+  getEmailSettings,
+  saveEmailMarkets,
+  saveEmailSettings,
+  sendSignInLink,
+  signInWithGoogle,
+  signInWithGoogleToken,
+  signOut,
+} from "@/lib/account";
+import type { Account, Clean, EmailSettings } from "@/lib/account";
+import type { Level, Market, MarketStatus, Timeframe } from "@/lib/data";
 import GoogleButton, { HAS_GOOGLE_BUTTON } from "./GoogleButton";
 import MarketIcon from "./MarketIcon";
-import { GROUPS, TF_LABEL, byKey, formatPrice, inUnits, levelId, mergeTimeframes, sideClass, sideText } from "./helpers";
+import { GROUPS, TF_LABEL, TIMEFRAMES, byKey, formatPrice, inUnits, levelId, mergeTimeframes, sideClass, sideText } from "./helpers";
 import { store } from "./stored";
 
 /** Set before leaving for Google, so the dialog reopens on the markets step once the visitor is back. */
@@ -32,6 +42,12 @@ function GoogleLogo() {
   );
 }
 
+const CLEAN: [Clean, string][] = [
+  ["super", "Super clean"],
+  ["decent", "Decently clean"],
+  ["kinda", "Kinda clean"],
+];
+
 const count = (n: number) => `${n} ${n === 1 ? "market" : "markets"}`;
 const said = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");
 
@@ -43,6 +59,7 @@ export default function Emails({
   status,
   starred,
   saved,
+  savedSettings,
   account,
   sample,
   onSaved,
@@ -57,14 +74,16 @@ export default function Emails({
   starred: string[];
   /** The picks already saved, if any. */
   saved: string[];
+  savedSettings: EmailSettings;
   account: Account | null;
   /** True while the board runs on made-up data. Then nothing here signs in or saves. */
   sample: boolean;
-  onSaved: (picks: string[]) => void;
+  onSaved: (picks: string[], settings: EmailSettings) => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState(start);
   const [picked, setPicked] = useState(() => (saved.length ? saved : starred));
+  const [settings, setSettings] = useState(savedSettings);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -108,8 +127,9 @@ export default function Emails({
   const withGoogleToken = (token: string, nonce: string) =>
     attempt(async () => {
       await signInWithGoogleToken(token, nonce);
-      const before = await getEmailMarkets();
+      const [before, choices] = await Promise.all([getEmailMarkets(), getEmailSettings()]);
       if (before.length) setPicked(before);
+      setSettings(choices);
       go("markets");
     });
 
@@ -126,13 +146,30 @@ export default function Emails({
 
   const save = () =>
     attempt(async () => {
-      if (!sample) await saveEmailMarkets(picked);
-      onSaved(picked);
+      if (!sample) {
+        await saveEmailMarkets(picked);
+        await saveEmailSettings(settings);
+      }
+      onSaved(picked, settings);
       go("done");
     });
 
   const toggle = (symbols: string[], on: boolean) =>
     setPicked((now) => (on ? [...now, ...symbols.filter((s) => !now.includes(s))] : now.filter((s) => !symbols.includes(s))));
+
+  // Daily and new-level are two ticks, and one of them always stays on. The same goes for timeframes.
+  const toggleWhen = (key: "daily" | "new_levels") =>
+    setSettings((now) => {
+      const next = { ...now, [key]: !now[key] };
+      return next.daily || next.new_levels ? next : now;
+    });
+  const toggleTimeframe = (tf: Timeframe) =>
+    setSettings((now) => {
+      const on = now.timeframes.includes(tf);
+      if (on && now.timeframes.length === 1) return now;
+      return { ...now, timeframes: on ? now.timeframes.filter((x) => x !== tf) : TIMEFRAMES.filter((x) => x === tf || now.timeframes.includes(x)) };
+    });
+  const wanted = (level: Level) => settings.timeframes.includes(level.timeframe) && level.score >= CLEAN_SCORE[settings.clean];
 
   const groups = GROUPS.map(([value]) => value).filter((group) => markets.some((m) => m.market_group === group));
   const pickedMarkets = markets.filter((m) => picked.includes(m.symbol));
@@ -140,7 +177,7 @@ export default function Emails({
   const marketOf = byKey(markets, "symbol");
   // The same price on two timeframes counts once, as in the table and in the real email.
   const rows = pickedMarkets.flatMap((m) =>
-    mergeTimeframes(levels.filter((level) => level.market === m.symbol), marketOf)
+    mergeTimeframes(levels.filter((level) => level.market === m.symbol && wanted(level)), marketOf)
       .slice(0, LEVELS_PER_MARKET)
       .map((row) => row.level),
   );
@@ -195,7 +232,7 @@ export default function Emails({
           <>
             <div>
               <h2>Which markets?</h2>
-              <p>One email a day with the cleanest levels on these. Your starred markets are ticked.</p>
+              <p>Pick the markets, then how you want the emails. Your starred markets are ticked.</p>
             </div>
             {groups.map((group) => {
               const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
@@ -228,6 +265,52 @@ export default function Emails({
                 </div>
               );
             })}
+            <div className="opts">
+              <div className="grp">
+                <div className="gname">
+                  <span>When</span>
+                </div>
+                <div className="chips">
+                  <button type="button" className="chip" aria-pressed={settings.daily} onClick={() => toggleWhen("daily")}>
+                    Once a day
+                  </button>
+                  <button type="button" className="chip" aria-pressed={settings.new_levels} onClick={() => toggleWhen("new_levels")}>
+                    When a new level appears
+                  </button>
+                </div>
+              </div>
+              <div className="grp">
+                <div className="gname">
+                  <span>Timeframes</span>
+                </div>
+                <div className="chips">
+                  {TIMEFRAMES.map((tf) => (
+                    <button type="button" className="chip" key={tf} aria-pressed={settings.timeframes.includes(tf)} onClick={() => toggleTimeframe(tf)}>
+                      {TF_LABEL[tf]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grp">
+                <div className="gname">
+                  <span>How clean</span>
+                </div>
+                <div className="chips">
+                  {CLEAN.map(([value, label]) => (
+                    <button
+                      type="button"
+                      className="chip one"
+                      key={value}
+                      aria-pressed={settings.clean === value}
+                      onClick={() => setSettings((now) => ({ ...now, clean: value }))}
+                    >
+                      {label}
+                      <small>{CLEAN_SCORE[value] ? `score ${CLEAN_SCORE[value]}+` : "every level"}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             {account && (
               <p className="who">
                 Signed in as {account.email}.
@@ -253,14 +336,23 @@ export default function Emails({
             {picked.length ? (
               <>
                 <div>
-                  <h2>Daily email is on</h2>
-                  <p>{count(picked.length)}. It will look like this.</p>
+                  <h2>Emails are on</h2>
+                  <p>
+                    {count(picked.length)}.{" "}
+                    {settings.daily && settings.new_levels
+                      ? "Once a day, and when a new level appears."
+                      : settings.daily
+                        ? "Once a day."
+                        : "When a new level appears."}{" "}
+                    {rows.length ? "These are the levels that count right now." : "No level on these markets is that clean right now."}
+                  </p>
                 </div>
                 <div className="mail-preview">
                   <div className="mhead">
                     <small>BS Liquidity</small>
                     <b>
-                      Cleanest levels today: {names.slice(0, 4).join(", ")}
+                      {settings.daily ? "Cleanest levels today: " : "New levels on: "}
+                      {names.slice(0, 4).join(", ")}
                       {names.length > 4 && ` and ${names.length - 4} more`}
                     </b>
                   </div>

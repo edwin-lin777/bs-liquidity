@@ -35,6 +35,10 @@ It makes three tables:
 
 After this, **Table Editor**, `users` shows everyone who has signed in.
 
+Then do the same with `supabase/migrations/006_welcome.sql` and `supabase/migrations/007_email_settings.sql`. 007 adds the table for each user's email choices (daily or new levels, timeframes, how clean), and the time each level was first found. Run 007 before the matching script is pushed, because the script reads those columns.
+
+About 006: It adds one column to `users`, `welcomed`, which records when each user got the welcome email. Until it is run, the welcome is skipped and the run ends red, but the daily email still goes out.
+
 ## 3. Turn on Google login
 
 The board uses Google's own button. It opens Google's popup on top of the board, so people never see a Supabase address.
@@ -131,6 +135,15 @@ Supabase, **Authentication**, **Email** (under Notifications), **SMTP Settings**
 | Username | `resend` |
 | Password | your Resend API key |
 
+While you are there, swap Supabase's plain emails for ours. Same **Email** page, **Templates** tab:
+
+| Template | Subject | Body: paste all of |
+|---|---|---|
+| **Magic Link** | `Your sign-in link for BS Liquidity` | `supabase/email_templates/magic_link.html` |
+| **Confirm signup** | `Confirm your email for BS Liquidity` | `supabase/email_templates/confirm_signup.html` |
+
+Leave `{{ .ConfirmationURL }}` in the body exactly as it is. Supabase swaps it for the real link in each email. All four emails are shown side by side in `web/design/email-templates.html`.
+
 ## 8. Give GitHub and Vercel the same values
 
 GitHub, the repo, **Settings**, **Secrets and variables**, **Actions**:
@@ -139,7 +152,7 @@ GitHub, the repo, **Settings**, **Secrets and variables**, **Actions**:
 |---|---|---|
 | Secret | `RESEND_API_KEY` | the Resend key |
 | Variable | `EMAIL_FROM` | the same as in `.env` |
-| Variable | `SITE_URL` | `https://bs-liquidity.com`, no slash at the end |
+| Variable | `SITE_URL` | `https://www.bs-liquidity.com`, no slash at the end |
 
 The daily email runs from `.github/workflows/emails.yml` at 06:00 UTC. Until the three values above are set, that run fails with "Not set: ...". That is on purpose, so a missing key is never silent.
 
@@ -153,11 +166,14 @@ Vercel, the project, **Settings**, **Environment Variables**:
 
 If the two Supabase values are missing on Vercel, the live site shows made-up levels and says "Sample data".
 
-Checked 2026-12-31: `bs-liquidity.com` does not show this repo yet. It shows another Vercel project titled "Finance Dashboard", and `/board` there is a 404. Before the live site works, the domain has to be moved to the Vercel project that builds this repo, with Root Directory `web`.
+Checked 2026-12-31: the site is live on Vercel at `https://www.bs-liquidity.com`. The address without `www` forwards to it.
 
-Once it does, add `https://bs-liquidity.com` in two more places, or Google sign-in will not work on the live site:
+Sign-in on the live site needs that exact address, with the `www`, in two more places:
 
-| Where | Field |
-|---|---|
-| Google Cloud, **Clients**, your client | **Authorized JavaScript origins** |
-| Supabase, **Authentication**, **URL Configuration** | **Site URL**, and `https://bs-liquidity.com/**` under **Redirect URLs** |
+| Where | Field | Value |
+|---|---|---|
+| Google Cloud, **Clients**, your client | **Authorized JavaScript origins** | `https://www.bs-liquidity.com` |
+| Supabase, **Authentication**, **URL Configuration** | **Site URL** | `https://www.bs-liquidity.com` |
+| Same page | **Redirect URLs** | add `https://www.bs-liquidity.com/**` |
+
+Google matches the address letter for letter, so `https://bs-liquidity.com` without the `www` does not cover it.

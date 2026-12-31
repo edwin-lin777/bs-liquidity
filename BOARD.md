@@ -20,6 +20,8 @@ Edwin picked "A, Desk" out of three more professional versions, then asked for r
 
 Built 2026-12-31: "Get emails" (sign in with Google or an email link, pick markets, one email a day with the cleanest levels). The dialog is `web/app/board/Emails.tsx`, the sender is `job/emails.py`, and the steps that need Edwin's accounts are in `EMAIL_LOGIN_SETUP.md`. The flow was designed in `web/design/board-desk.html`.
 
+Added 2026-12-31: the dialog also asks when to email (once a day, when a new level appears, or both), which timeframes, and how clean (Super 65+, Decently 50+, Kinda any score). The cut-offs live in `job/emails.py` (`CLEAN_SCORE`) and `web/lib/account.ts`. Nine real examples are drawn in `web/design/clean-examples.html`.
+
 The board reads the real tables through `web/lib/supabase.ts` once `web/.env.local` holds the publishable key. Without it the board shows made-up levels and says "Sample data".
 
 The sections below describe the first board, saved 2026-11-10.

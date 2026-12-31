@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { getEmailMarkets, watchAccount } from "@/lib/account";
-import type { Account } from "@/lib/account";
+import { START_SETTINGS, getEmailMarkets, getEmailSettings, watchAccount } from "@/lib/account";
+import type { Account, EmailSettings } from "@/lib/account";
 import { IS_SAMPLE, getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
 import Emails, { EMAILS_PENDING_KEY } from "./Emails";
@@ -420,6 +420,7 @@ export default function Board({
   const [account, setAccount] = useState<Account | null>(null);
   /** The markets picked for the daily email. Empty means no email. */
   const [picks, setPicks] = useState<string[]>([]);
+  const [settings, setSettings] = useState<EmailSettings>(START_SETTINGS);
   const [emails, setEmails] = useState<EmailStep | null>(null);
   const emailsButton = useRef<HTMLButtonElement>(null);
 
@@ -439,8 +440,11 @@ export default function Board({
         if (pending) store(EMAILS_PENDING_KEY, "");
         // Supabase must not be asked anything from inside this report, so the read waits a moment.
         setTimeout(() => {
-          getEmailMarkets()
-            .then(setPicks)
+          Promise.all([getEmailMarkets(), getEmailSettings()])
+            .then(([markets, choices]) => {
+              setPicks(markets);
+              setSettings(choices);
+            })
             .catch(() => {})
             .then(() => {
               if (asked || pending) setEmails("markets");
@@ -664,9 +668,13 @@ export default function Board({
           status={status}
           starred={watchlist}
           saved={picks}
+          savedSettings={settings}
           account={account}
           sample={IS_SAMPLE}
-          onSaved={setPicks}
+          onSaved={(markets, choices) => {
+            setPicks(markets);
+            setSettings(choices);
+          }}
           onClose={closeEmails}
         />
       )}
