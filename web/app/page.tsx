@@ -83,7 +83,7 @@ export default function Home() {
         <canvas id="sea" aria-hidden="true" />
         <div className="wrap">
           <h1 className="nm in d1">Equal highs and lows</h1>
-          <p className="cap in d2">25 markets, updated every 15 minutes</p>
+          <p className="cap in d2">25 markets, five timeframes, one page</p>
           <div className="cta in d3">
             <Link className="btn" href="/board">
               Open the board

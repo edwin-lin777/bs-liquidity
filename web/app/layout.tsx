@@ -15,9 +15,14 @@ const geistMono = Geist_Mono({
   adjustFontFallback: false,
 });
 
+const DESCRIPTION = "Equal highs and equal lows across 25 markets and five timeframes, ranked on one page.";
+
 export const metadata: Metadata = {
+  // The address links and previews are built from.
+  metadataBase: new URL("https://www.bs-liquidity.com"),
   title: "BS Liquidity",
-  description: "Equal highs and equal lows across 25 markets and four timeframes.",
+  description: DESCRIPTION,
+  openGraph: { title: "BS Liquidity", description: DESCRIPTION, url: "/", siteName: "BS Liquidity", type: "website" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
