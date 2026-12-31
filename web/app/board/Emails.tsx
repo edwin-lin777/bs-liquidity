@@ -157,12 +157,9 @@ export default function Emails({
   const toggle = (symbols: string[], on: boolean) =>
     setPicked((now) => (on ? [...now, ...symbols.filter((s) => !now.includes(s))] : now.filter((s) => !symbols.includes(s))));
 
-  // Daily and new-level are two ticks, and one of them always stays on. The same goes for timeframes.
-  const toggleWhen = (key: "daily" | "new_levels") =>
-    setSettings((now) => {
-      const next = { ...now, [key]: !now[key] };
-      return next.daily || next.new_levels ? next : now;
-    });
+  // One or the other, never both: nobody gets more than one email a day.
+  const everyDay = settings.daily || !settings.new_levels;
+  const setWhen = (daily: boolean) => setSettings((now) => ({ ...now, daily, new_levels: !daily }));
   const toggleTimeframe = (tf: Timeframe) =>
     setSettings((now) => {
       const on = now.timeframes.includes(tf);
@@ -235,7 +232,10 @@ export default function Emails({
           <>
             <div>
               <h2>Which markets?</h2>
-              <p>Pick the markets, then how you want the emails. Your starred markets are ticked.</p>
+              <p>
+                Pick the markets, then how you want the emails. Never more than one email a day. Your starred
+                markets are ticked.
+              </p>
             </div>
             {groups.map((group) => {
               const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
@@ -274,11 +274,11 @@ export default function Emails({
                   <span>When</span>
                 </div>
                 <div className="chips">
-                  <button type="button" className="chip" aria-pressed={settings.daily} onClick={() => toggleWhen("daily")}>
-                    Once a day
+                  <button type="button" className="chip one" aria-pressed={everyDay} onClick={() => setWhen(true)}>
+                    Every day
                   </button>
-                  <button type="button" className="chip" aria-pressed={settings.new_levels} onClick={() => toggleWhen("new_levels")}>
-                    When a new level appears
+                  <button type="button" className="chip one" aria-pressed={!everyDay} onClick={() => setWhen(false)}>
+                    Only when a new level appears
                   </button>
                 </div>
               </div>
@@ -314,6 +314,9 @@ export default function Emails({
                 </div>
               </div>
             </div>
+            {!everyDay && settings.timeframes.includes("15m") && (
+              <p className="fine">The email goes out once a day, so a new 15m level can be gone before you read it.</p>
+            )}
             {account && (
               <p className="who">
                 Signed in as {account.email}.
@@ -342,11 +345,7 @@ export default function Emails({
                   <h2>Emails are on</h2>
                   <p>
                     {count(picked.length)}.{" "}
-                    {settings.daily && settings.new_levels
-                      ? "Once a day, and when a new level appears."
-                      : settings.daily
-                        ? "Once a day."
-                        : "When a new level appears."}{" "}
+                    {everyDay ? "One email every day." : "One email on days when a new level appears."}{" "}
                     {rows.length ? "These are the levels that count right now." : "No level on these markets is that clean right now."}
                   </p>
                 </div>
@@ -354,7 +353,7 @@ export default function Emails({
                   <div className="mhead">
                     <small>BS Liquidity</small>
                     <b>
-                      {settings.daily ? "Cleanest levels today: " : "New levels on: "}
+                      {everyDay ? "Cleanest levels today: " : "New levels on: "}
                       {names.slice(0, 4).join(", ")}
                       {names.length > 4 && ` and ${names.length - 4} more`}
                     </b>
