@@ -114,9 +114,12 @@ Work worth doing before advertising:
 | One-click unsubscribe | Stopping emails needs a sign-in today. People who cannot find the exit press "spam" |
 | Fold the welcome into the first levels email | A new user gets two emails at the same moment |
 
-Proven on 2026-12-31: Edwin signed in through the wall on the live site with a second Google account that had never used the site. The box closed and the board cleared, and Supabase shows two accounts. A first visit takes three clicks (Continue with Google, pick the account, Allow). Later visits take two, because Google shows its Allow screen only once per account.
+Proven on 2026-12-31: Edwin signed in through the wall on the live site with a second Google account that had never used the site. The box closed and the board cleared, and Supabase shows two accounts. Through the button, a first visit takes three clicks (Continue with Google, pick the account, Allow) and later visits take two, because Google shows its Allow screen only once per account.
+
+To cut that down, the wall also asks Google for its one-click prompt ("Continue as ..."), which the browser shows to anyone already signed in to Google. It is set up in `web/app/board/GoogleButton.tsx`. The button stays as the way in for everyone else.
 
 Not proven yet:
 
+- The one-click prompt showing up and signing someone in. The code asks for it and nothing breaks when the browser has no Google account, but nobody has seen it appear yet. To check: in a normal Chrome window, sign out from the "Get emails" box and watch the top right of the wall.
 - Saving an email choice from the dialog while signed in.
 - Edwin's Supabase "Site URL" and "Redirect URLs" settings. He set them. They cannot be read from outside.
