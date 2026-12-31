@@ -332,6 +332,10 @@ export default function Home() {
       <footer style={{ background: "var(--deep)", color: "#fff" }}>
         <div className="wrap foot">
           <span style={{ fontWeight: 600 }}>BS Liquidity</span>
+          <span className="mono" style={{ display: "flex", gap: 18, fontSize: 12, color: "var(--soft)" }}>
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+          </span>
           <span className="mono" style={{ fontSize: 12, color: "var(--soft)" }}>
             Sample data shown
           </span>

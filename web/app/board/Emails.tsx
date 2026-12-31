@@ -222,6 +222,9 @@ export default function Emails({
                 Email me a link
               </button>
             </form>
+            <p className="fine">
+              By signing in you agree to the <a href="/terms">terms</a> and the <a href="/privacy">privacy page</a>.
+            </p>
             <button type="button" className="skip" onClick={onClose}>
               Not now
             </button>

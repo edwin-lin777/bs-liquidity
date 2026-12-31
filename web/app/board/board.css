@@ -141,6 +141,8 @@
   .ob .skip { justify-self: start; color: var(--mut); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; }
   .ob [aria-disabled="true"] { opacity: .5; pointer-events: none; }
   .ob .note { font-size: 13px; color: var(--ink); }
+  .ob .fine { font-size: 12px; }
+  .ob .fine a { text-decoration: underline; text-underline-offset: 3px; }
   .ob .who { font-size: 13px; }
   .ob .who .skip { padding: 0; margin-left: 6px; }
   .ob .grp { display: grid; gap: 6px; }
