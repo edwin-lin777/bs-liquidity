@@ -26,13 +26,13 @@ Checked against the repo on 2026-12-29. Updated 2026-12-30, after the desktop PC
 - The database has a `levels` table (913 rows, all written on 2026-12-28 from the desktop PC) and a `unit_size` column on `markets`. The script changes and the SQL that made them were uncommitted on that PC until 2026-12-30. They are now in the repo there, not yet on GitHub, so GitHub's timer still runs the older script that saves candles only.
 - Those 913 levels were made on 2026-12-28 with touches needing at least 4 candles in between. Since 2026-12-30 `scan.py` needs at least 3, so the stored levels are one setting behind until the next run that saves.
 - Vercel project, Resend account: cannot be seen from the repo. Edwin to confirm.
-- Where work stopped (2026-12-30): Edwin answered the 10-level check. His answers and the TradingView comparison are in `LEVELS_CHECK.md`. He set the spacing to at least 3 candles between touches. He decided the board shows untouched and tapped levels. Waiting on him: what "significant" should mean for the score, and what to do about forex prices.
+- Where work stopped (2026-12-31): the script is live on GitHub with weekly levels, the new score and the Yahoo fallback, and Supabase holds levels made with it. What is left on the backend is the 15-minute timer, which waits on Edwin: the steps are in `TIMER_SETUP.md`. Open: nearness to price on the board, and forex prices (section 15).
 
 | Part | State |
 |---|---|
 | Intake: `load_candles`, `fetch_candles`, `fetch_with_retry`, `build_4h`, `check_candles` | Built |
-| Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 70 tests in `job/tests/test_levels.py`. `find_levels` chains them and the run calls it |
-| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 21 tests in `job/tests/test_scan.py`: saving, `build_1w`, fetching with Yahoo faked, and `main`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
+| Maths: `find_pivots`, `compute_atr`, `auto_tolerance`, `group_levels`, `level_state`, `score_level` | Built, with 77 tests in `job/tests/test_levels.py`. `find_levels` chains them and the run calls it |
+| Run and store: `scan_market`, `main`, `save_results`, `log_run` | Built, with 42 tests in `job/tests/test_scan.py`: saving, `build_4h`, `build_1w`, the candle check, fetching with Yahoo faked, `log_run` and `main`. A run fetches, checks and saves candles, finds and saves levels, and writes each market's status and one run row |
 | Migration 001 | Creates `markets`, `candles`, `market_status`, `runs`. It has no `levels` table and no `pivots` table |
 | Timer | `.github/workflows/scan.yml`, set to every 15 minutes at :05, :20, :35 and :50. The `runs` table shows only 13 runs in the first two days, hours apart |
 | The board | Built in `web/app/board`, on made-up data from `web/lib/sample.ts`. The approved source is saved in `web/design/board.html` |
@@ -166,17 +166,19 @@ Units by group: Forex in pips, Crosses in pips, Indices in handles, Commodities 
 
 | Part | Board label | Weight |
 |---|---|---|
-| Touches | Touches | 35% |
-| Tightness | Lines up | 25% |
+| Touches | Touches | 30% |
+| Tightness | Lines up | 15% |
 | Timeframe | Timeframe | 20% |
-| Rejection | Clear swings | 20% |
+| Rejection | Clear swings | 35% |
+
+These are the weights since 2026-12-31. The saved board's mockup used 35, 25, 20 and 20.
 
 Checked example from the saved board (silver, 4H): Touches 88, Lines up 57, Timeframe 80, Clear swings 100.
 0.35(88) + 0.25(57) + 0.20(80) + 0.20(100) = 81.05, shown as 81.
 
-Since 2026-12-30 the timeframe points are a ladder, so 4H is 60 and the same level scores 0.35(88) + 0.25(57) + 0.20(60) + 0.20(100) = 77.05, shown as 77. The saved board's mockup still shows the old numbers.
+Since 2026-12-30 the timeframe points are a ladder, and since 2026-12-31 the weights and Clear swings changed too, so this example no longer applies as written. With the new weights, parts of 88, 57, 60 and 100 score 30% of 88 + 15% of 57 + 20% of 60 + 35% of 100 = 81.95, shown as 82. The saved board's mockup still shows the old numbers.
 
-`score_level` uses the saved board's formulas (2026-12-28). Touches: 45, 72, 88 for 2, 3, 4 touches and 100 for 5 or more. Lines up: 100 x (1 - spread / ±). Timeframe: 20, 40, 60, 80, 100 for 15m, 1H, 4H, 1D, 1W. Edwin's rule from 2026-12-30: a higher timeframe takes priority. It was 40, 60, 80, 100 on the saved board, with no weekly. Clear swings: the average pullback between touches in ATRs, with 2.5 ATRs as full marks. All are settings at the top of `scan.py`, and Edwin can still change them (section 15).
+`score_level` uses the saved board's formulas (2026-12-28). Touches: 45, 72, 88 for 2, 3, 4 touches and 100 for 5 or more. Lines up: 100 x (1 - spread / ±). Timeframe: 20, 40, 60, 80, 100 for 15m, 1H, 4H, 1D, 1W. Edwin's rule from 2026-12-30: a higher timeframe takes priority. It was 40, 60, 80, 100 on the saved board, with no weekly. Clear swings (since 2026-12-31): half is the average pullback between touches in ATRs, with 6 ATRs as full marks, and half is the average number of candles between touches, with 30 as full marks. Before, it was the pullback alone with 2.5 ATRs as full marks. The weights are whole percentages so the total is exact. All are settings at the top of `scan.py`, and Edwin can still change them (section 15).
 
 The board's reason line uses the Clear swings bar: "clear swings" at 70 and up, "some movement" at 40 to 69, "little movement" below 40.
 
@@ -302,7 +304,7 @@ Edwin does not need to read the frontend. Do not redesign it.
 11. The license.
 12. How far apart two touches must be. Decided 2026-12-30: at least 3 candles in between (`MIN_BARS_BETWEEN_TOUCHES = 4`). Closer swings are one touch. This fits all ten of Edwin's answers on the 10-level check. It was 5 from 2026-12-28 to 2026-12-30.
 13. Forex prices. Measured 2026-12-30: Yahoo's forex highs and lows differ from TradingView's OANDA prices, by 1 to 4 pips on most candles and up to 22 pips on daily ones. Futures match to the tick. Keep Yahoo for forex, or switch the source for those 13 markets.
-14. How the score should reward "bigger" levels. Edwin's words on 2026-12-30: big touches, big gaps, relatively clean, and closer to price. With today's score the USDCHF weekly equal high he circled gets 60 and a small daily equal low gets 80. Three causes: the pullback stops counting at 2.5 ATRs, the time between touches is not scored, and tightness is harsh on big levels. Timeframe points became a ladder on 2026-12-30, which moves the circled level from 128th to 93rd of 230. The rest is still open.
+14. Decided 2026-12-31 for "bigger" levels (Edwin: big touches, big gaps, relatively clean). Clear swings now counts the size of the pullback and the time between touches, and counts for 35% of the score. Lines up dropped to 15% because Yahoo's forex feed sometimes repeats a price, which gave fake perfect scores there. The USDCHF weekly equal high he circled went from 97th to 17th of 229. Still open: nearness to price. Edwin also said that level mattered because it was closer to price. The score does not look at distance, so the top of the list still holds weekly levels far from price. `market_status` has `last_price` and `atr_1h`, so the board can sort or filter by distance without a script change.
 
 ## 16. What sets the level finder apart
 

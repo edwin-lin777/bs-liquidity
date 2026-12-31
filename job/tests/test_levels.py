@@ -425,8 +425,8 @@ def test_states_for_equal_lows():
 
 # ---------- score_level ----------
 
-def score_for(touch_prices, pullbacks, side="high", timeframe="1h", tolerance=1.0, atrs=None):
-    """Score a level whose touches sit 4 candles apart, with a given pullback between each pair.
+def score_for(touch_prices, pullbacks, side="high", timeframe="1h", tolerance=1.0, atrs=None, apart=4):
+    """Score a level whose touches sit 'apart' candles apart, with a given pullback between each pair.
 
     pullbacks: the furthest price reached between touches (a low for highs, a high for lows).
     """
@@ -440,13 +440,13 @@ def score_for(touch_prices, pullbacks, side="high", timeframe="1h", tolerance=1.
             highs.append(touch + 1)
         if number < len(pullbacks):
             if side == "high":
-                highs += [pullbacks[number] + 1] * 3
-                lows += [pullbacks[number]] * 3
+                highs += [pullbacks[number] + 1] * (apart - 1)
+                lows += [pullbacks[number]] * (apart - 1)
             else:
-                lows += [pullbacks[number] - 1] * 3
-                highs += [pullbacks[number]] * 3
+                lows += [pullbacks[number] - 1] * (apart - 1)
+                highs += [pullbacks[number]] * (apart - 1)
     candles = make_candles(highs, lows)
-    touch_times = [candles.index[4 * n] for n in range(len(touch_prices))]
+    touch_times = [candles.index[apart * n] for n in range(len(touch_prices))]
     price = max(touch_prices) if side == "high" else min(touch_prices)
     level = {"side": side, "price": price, "spread": max(touch_prices) - min(touch_prices),
              "touch_times": touch_times, "touch_prices": touch_prices}
@@ -454,8 +454,20 @@ def score_for(touch_prices, pullbacks, side="high", timeframe="1h", tolerance=1.
     return score_level(level, candles, atr, tolerance, timeframe)
 
 
-def test_score_weights_add_up_to_one():
-    assert sum(SCORE_WEIGHTS.values()) == pytest.approx(1)
+def test_score_weights_add_up_to_a_hundred_percent():
+    assert sum(SCORE_WEIGHTS.values()) == 100
+
+
+def test_clear_swings_counts_most():
+    assert max(SCORE_WEIGHTS, key=SCORE_WEIGHTS.get) == "rejection"
+    assert SCORE_WEIGHTS == {"touches": 30, "tightness": 15, "timeframe": 20, "rejection": 35}
+
+
+def test_a_total_ending_in_exactly_half_rounds_up():
+    # Parts 45, 32, 40, 92 come to exactly 58.5. Decimal weights used to give 58.
+    result = score_for([100, 99.32], [89.92], apart=30)
+    assert [result[part] for part in ("touches", "tightness", "timeframe", "rejection")] == [45, 32, 40, 92]
+    assert result["score"] == 59
 
 
 def test_touch_points():
@@ -475,35 +487,63 @@ def test_timeframe_points():
     assert points == [20, 40, 60, 80, 100]
 
 
-def test_rejection_points():
-    # ATR is 2. Pulling back 5 is 2.5 ATRs, which is full marks.
-    assert score_for([100, 100], [95])["rejection"] == 100
-    assert score_for([100, 100], [90])["rejection"] == 100
-    assert score_for([100, 100], [97.5])["rejection"] == 50
-    assert score_for([100, 100], [99])["rejection"] == 20
+# Clear swings. ATR is 2 in these tests, so a pullback of 12 is 6 ATRs.
+
+def test_a_big_slow_swing_gets_full_marks():
+    assert score_for([100, 100], [88], apart=30)["rejection"] == 100
+    assert score_for([100, 100], [70], apart=60)["rejection"] == 100
 
 
-def test_rejection_is_the_average_over_all_pullbacks():
-    # 2.5 ATRs then 1.25 ATRs: average 1.875, which is 75 out of 100.
-    assert score_for([100, 100, 100], [95, 97.5])["rejection"] == 75
+def test_a_big_swing_that_came_straight_back_gets_about_half():
+    # Full marks for the 6 ATR pullback, 4 of 30 candles for the time away.
+    assert score_for([100, 100], [88], apart=4)["rejection"] == 57
 
 
-def test_rejection_uses_the_atr_at_the_later_touch():
+def test_a_long_wait_with_no_real_pullback_gets_half():
+    assert score_for([100, 100], [100], apart=30)["rejection"] == 50
+
+
+def test_half_the_pullback_and_half_the_wait_is_half_marks():
+    # 3 ATRs of 6, and 15 candles of 30.
+    assert score_for([100, 100], [94], apart=15)["rejection"] == 50
+
+
+def test_a_small_quick_swing_scores_low():
+    # 1 ATR of 6, and 4 candles of 30.
+    assert score_for([100, 100], [98], apart=4)["rejection"] == 15
+
+
+def test_clear_swings_is_the_average_over_all_pullbacks():
+    # 6 ATRs then 3 ATRs is 4.5 on average, which is 75%. 15 candles each time is 50%.
+    assert score_for([100, 100, 100], [88, 94], apart=15)["rejection"] == 63
+
+
+def test_clear_swings_uses_the_atr_at_the_later_touch():
+    # The pullback of 12 is 3 ATRs where the ATR is 4. With 4 candles apart: (50% + 13%) / 2.
     atrs = [1, 1, 1, 1, 4]
-    assert score_for([100, 100], [95], atrs=atrs)["rejection"] == 50
+    assert score_for([100, 100], [88], atrs=atrs)["rejection"] == 32
 
 
-def test_rejection_for_equal_lows():
-    assert score_for([100, 100], [105], side="low")["rejection"] == 100
-    assert score_for([100, 100], [102.5], side="low")["rejection"] == 50
+def test_clear_swings_for_equal_lows():
+    assert score_for([100, 100], [112], side="low", apart=30)["rejection"] == 100
+    assert score_for([100, 100], [106], side="low", apart=15)["rejection"] == 50
 
 
-def test_total_matches_the_example_in_the_plan():
-    # Silver 4H on the saved board: Touches 88, Lines up 57, Clear swings 100.
-    # The board's mockup gave 4H 80 points and showed 81. 4H is 60 since 2026-12-30.
-    # 0.35 x 88 + 0.25 x 57 + 0.20 x 60 + 0.20 x 100 = 77.05
-    result = score_for([100, 99.57, 100, 100], [90, 90, 90], timeframe="4h")
-    assert result == {"touches": 88, "tightness": 57, "timeframe": 60, "rejection": 100, "score": 77}
+def test_total_is_the_weighted_sum_of_the_parts():
+    # Touches 88, Lines up 57, Timeframe 60, Clear swings 100.
+    # 30% of 88 + 15% of 57 + 20% of 60 + 35% of 100 = 81.95
+    result = score_for([100, 99.57, 100, 100], [88, 88, 88], timeframe="4h", apart=30)
+    assert result == {"touches": 88, "tightness": 57, "timeframe": 60, "rejection": 100, "score": 82}
+
+
+def test_a_big_weekly_level_beats_a_small_daily_one():
+    # The two levels Edwin compared on 2026-12-30, in round numbers.
+    # Weekly: 30 weeks apart, a 6.5 ATR pullback, touches 82% of the ± apart.
+    weekly = score_for([100, 99.18], [87], timeframe="1w", apart=30)
+    # Daily: 9 days apart, a 2.4 ATR pullback, touches at exactly the same price.
+    daily = score_for([100, 100], [95.2], timeframe="1d", apart=9)
+    assert weekly["score"] > daily["score"]
+    assert (weekly["score"], daily["score"]) == (71, 57)
 
 
 # ---------- all the maths together ----------
@@ -514,8 +554,8 @@ def test_candles_to_scored_level():
     assert len(levels) == 1
     assert level_state(levels[0], candles, tolerance=1) == "untouched"
     score = score_level(levels[0], candles, compute_atr(candles), tolerance=1, timeframe="1h")
-    # Pullback of 11 against an ATR of 34/9 is 2.9 ATRs: full marks.
-    assert score == {"touches": 45, "tightness": 100, "timeframe": 40, "rejection": 100, "score": 69}
+    # Pullback of 11 against an ATR of 34/9 is 2.9 ATRs of 6, so 49%. 6 candles of 30 is 20%.
+    assert score == {"touches": 45, "tightness": 100, "timeframe": 40, "rejection": 34, "score": 48}
 
 
 def test_find_levels_gives_rows_ready_to_save():
@@ -536,9 +576,9 @@ def test_find_levels_gives_rows_ready_to_save():
     # ATR at the last candle is 3, so the ± is 0.2 x 3 = 0.6, rounded to half units: 1.
     assert row["tolerance"] == 1
     assert row["state"] == "untouched"
-    assert row["score"] == 69
+    assert row["score"] == 48
     assert [row[part] for part in ("score_touches", "score_tightness", "score_timeframe",
-                                   "score_rejection")] == [45, 100, 40, 100]
+                                   "score_rejection")] == [45, 100, 40, 34]
 
 
 def test_find_levels_with_no_candles():

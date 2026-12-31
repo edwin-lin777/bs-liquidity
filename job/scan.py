@@ -102,11 +102,15 @@ TOLERANCE_MULTIPLIER = 0.2
 MIN_TOUCHES = 2
 MIN_BARS_BETWEEN_TOUCHES = 4
 
-# Score out of 100: how much each part counts, and how each part is graded.
-SCORE_WEIGHTS = {"touches": 0.35, "tightness": 0.25, "timeframe": 0.20, "rejection": 0.20}
+# Score out of 100: how much each part counts, in percent, and how each part is graded.
+# Whole percentages keep the sum exact. 0.15 x 70 is not quite 10.5 to a computer.
+SCORE_WEIGHTS = {"touches": 30, "tightness": 15, "timeframe": 20, "rejection": 35}
 TOUCH_POINTS = {2: 45, 3: 72, 4: 88, 5: 100}  # 5 or more touches is full marks
 TIMEFRAME_POINTS = {"15m": 20, "1h": 40, "4h": 60, "1d": 80, "1w": 100}  # higher counts more
-FULL_REJECTION_ATRS = 2.5  # pulling this many ATRs away between touches is full marks
+# Clear swings is half how far price pulled away between touches, and half how long
+# it stayed away. Each half gets full marks at these numbers.
+FULL_REJECTION_ATRS = 6
+FULL_GAP_CANDLES = 30
 
 MIN_CANDLES = 50
 
@@ -410,18 +414,21 @@ def score_level(level, candles, atr, tolerance, timeframe):
         "timeframe": TIMEFRAME_POINTS[timeframe],
     }
 
-    # Clear swings: how far price pulled away between touches, counted in ATRs.
+    # Clear swings: how far price pulled away between touches, counted in ATRs,
+    # and how many candles sat between them. A bigger, slower swing scores higher.
     other_side = "low" if level["side"] == "high" else "high"
     far_side = [sign * value for value in candles[other_side].tolist()]
     positions = candles.index.get_indexer(level["touch_times"])
-    pulls = []
+    pulls, gaps = [], []
     for earlier, later in zip(positions, positions[1:]):
         furthest = min(far_side[earlier + 1:later], default=price)
         pulls.append((price - furthest) / atr.iloc[later])
-    rejection = sum(pulls) / len(pulls)
-    parts["rejection"] = round_half_up(100 * min(1, max(0, rejection) / FULL_REJECTION_ATRS))
+        gaps.append(later - earlier)
+    depth = min(1, max(0, sum(pulls) / len(pulls)) / FULL_REJECTION_ATRS)
+    spacing = min(1, sum(gaps) / len(gaps) / FULL_GAP_CANDLES)
+    parts["rejection"] = round_half_up(100 * (depth + spacing) / 2)
 
-    total = sum(parts[name] * weight for name, weight in SCORE_WEIGHTS.items())
+    total = sum(parts[name] * weight for name, weight in SCORE_WEIGHTS.items()) / 100
     return {**parts, "score": round_half_up(total)}
 
 

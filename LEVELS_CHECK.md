@@ -154,7 +154,7 @@ Each level was drawn on Edwin's signed-in TradingView chart at the script's pric
 | 4 | Tapped levels | Decided 2026-12-30: they stay on the board, with a mark |
 | 5 | Age | Row 1 is 11 months old and he called it good. No limit |
 | 6 | Yahoo against TradingView prices | Measured, see above. He called forex rows 1, 3 and 7 good with the line drawn at Yahoo's price. Whether to change the forex source is open |
-| 7 | New: "significant" | From row 10. The closest part of the score is Clear swings (row 10 scores 57 there). Whether it should weigh more is open |
+| 7 | New: "significant" | Decided 2026-12-31, after Edwin circled a USDCHF weekly equal high and called it bigger: big touches, big gaps. Clear swings now counts the size of the pullback and the candles between touches, and is 35% of the score. Row 10 scores 44 and ranks 166th of 229. Nearness to price is still open |
 
 ## The six open points
 
