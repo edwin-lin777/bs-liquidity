@@ -1,5 +1,22 @@
 # Setting up real data, Google login and the daily email
 
+## Where it stands (2026-12-31)
+
+| Step | State |
+|---|---|
+| 1. The board's key | Done. The live board reads real levels |
+| 2. The tables | Done: files 005, 006 and 007 are run |
+| 3. Google login | Done, and the Google app is published ("In production") |
+| 4. Where the site lives | Done by Edwin in Supabase. Not checked from outside |
+| 5. Resend key and a test email | Done |
+| 6. Your own domain | Done. Resend shows `mail.bs-liquidity.com` as verified, and a test from it was accepted |
+| 7. "Email me a link" for everyone | **Not done.** Needs the Resend key typed into Supabase |
+| 8. GitHub and Vercel | Done. The sender and site address are now written in `.github/workflows/emails.yml`, so the two GitHub variables are no longer read |
+
+Still open with Google: it does not show the app name and logo on the sign-in popup until the branding is verified. Ownership of `www.bs-liquidity.com` was proven on 2026-12-31 with the file `web/public/google7733f94ba82d9336.html`, which must stay in the repo. Google asks to wait 24 hours, then press **Verify branding** again on the Branding page. If it still says the logo "does not uniquely identify your brand", pick "I believe the issues found are incorrect" to ask for a person to look.
+
+The steps below are kept as a record of how each part was set up.
+
 The code is built. These are the steps only Edwin can do, because they need his accounts. Do them in this order. Each one works on its own, so stopping after any step is fine.
 
 | # | Step | Where | Time |

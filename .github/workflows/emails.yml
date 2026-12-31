@@ -39,5 +39,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
-          SITE_URL: ${{ vars.SITE_URL }}
+          # Not secrets, so they are written here where they can be read and changed.
+          EMAIL_FROM: "BS Liquidity <levels@mail.bs-liquidity.com>"
+          SITE_URL: "https://www.bs-liquidity.com"
