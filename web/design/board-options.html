@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BS Liquidity board options</title>
+<meta name="claude:search" content="Three working mockups of the BS Liquidity board, a ranked list of equal highs and equal lows with a detail panel, set side by side on one canvas. Drag to move around, zoom in, and click rows and filters in each version to compare them. Light trading screener designs in a data table style, on simulated prices.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700;800&display=swap">
+<style>
+/* ---- the canvas the three boards sit on ---- */
+:root { --ws: #e4e6ea; --ws-dot: #c6cad1; --ws-ink: #23282f; --ws-mut: #5d646d; --ws-card: #fff; color-scheme: light; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ws); overflow: hidden; font-family: "Geist", system-ui, sans-serif; }
+#vp { position: fixed; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  background-color: var(--ws); background-image: radial-gradient(var(--ws-dot) 1px, transparent 1.3px); background-size: 24px 24px; }
+#vp.panning, #vp.panning * { cursor: grabbing !important; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.frame { position: absolute; top: 0; width: 1280px; }
+.flabel { display: flex; gap: 10px; align-items: baseline; margin: 0 0 12px 2px; font: 600 15px "Geist", sans-serif; color: var(--ws-ink); cursor: zoom-in; }
+.flabel span { font: 400 13px "Geist Mono", monospace; color: var(--ws-mut); }
+.fbody { border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(20, 26, 33, .18), 0 18px 50px rgba(20, 26, 33, .22); }
+#ctl { position: fixed; left: 16px; right: 16px; width: fit-content; margin-inline: auto; bottom: 16px; z-index: 5;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px;
+  background: var(--ws-card); border-radius: 12px; padding: 5px; box-shadow: 0 2px 4px rgba(20, 26, 33, .1), 0 10px 30px rgba(20, 26, 33, .16); }
+#ctl button { all: unset; cursor: pointer; padding: 8px 11px; border-radius: 8px; font: 500 13px "Geist", sans-serif; color: var(--ws-ink); }
+#ctl button:hover { background: #eef0f3; }
+#ctl button:focus-visible { outline: 2px solid var(--ws-ink); }
+#ctl .sep { width: 1px; height: 20px; background: #e0e3e7; margin: 0 4px; }
+#zl { font: 500 12px "Geist Mono", monospace; color: var(--ws-mut); min-width: 46px; text-align: center; }
+
+/* ---- shared by all three boards ---- */
+.bd { --num: "Geist Mono", ui-monospace, monospace; font-family: "Geist", system-ui, sans-serif; font-size: 13px; line-height: normal; color: var(--ink); background: var(--bg); }
+.bd * { box-sizing: border-box; }
+.bd button { all: unset; cursor: pointer; font: inherit; }
+.bd a { color: inherit; text-decoration: none; cursor: pointer; }
+.bd em, .bd i, .bd u { font-style: normal; text-decoration: none; }
+.word { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -.03em; }
+.srch { display: flex; align-items: center; gap: 8px; color: var(--mut); cursor: text; }
+.srch svg { width: 14px; height: 14px; flex: none; }
+.srch input { all: unset; flex: 1; min-width: 0; font: inherit; color: var(--ink); user-select: text; -webkit-user-select: text; cursor: text; }
+.srch input::placeholder { color: var(--mut); }
+.hd, .r { display: grid; align-items: center; }
+.hd { color: var(--mut); font: 500 11px var(--num); }
+.hd .rt { text-align: right; }
+.r { cursor: pointer; }
+.r:hover { background: var(--row); }
+.r.on { background: var(--sel); }
+.rk { font: 500 12px var(--num); color: var(--mut); }
+.st { color: var(--dim); cursor: pointer; font-size: 13px; line-height: 1; }
+.st.on { color: #e8a013; }
+.mk { min-width: 0; }
+.mk b { font-weight: 600; }
+.tf { font: 500 12px var(--num); color: var(--mut); white-space: nowrap; }
+.tf i { margin-left: 5px; color: var(--dim); }
+.sd { white-space: nowrap; }
+.tp { font: 500 10px var(--num); color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); border-radius: 4px; padding: 2px 5px; margin-left: 8px; vertical-align: 1px; }
+.n { font-family: var(--num); font-size: 13px; text-align: right; white-space: nowrap; }
+.aw { color: var(--mut); }
+.n u, .kv u { font: 400 11px "Geist", sans-serif; color: var(--mut); margin-left: 4px; }
+.hits { display: flex; gap: 3px; }
+.hits i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+.sc { display: grid; grid-template-columns: 1fr 24px; gap: 8px; align-items: center; }
+.sc em { font: 600 12px var(--num); text-align: right; }
+.meter { display: block; height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); }
+.r.on .meter { background: var(--line); }
+.bd .more { display: block; width: 100%; text-align: center; padding: 10px; color: var(--mut); font-weight: 500; }
+.bd .more:hover { color: var(--ink); }
+.empty { padding: 48px; text-align: center; color: var(--mut); }
+.cnt, .upd { font: 400 12px var(--num); color: var(--mut); white-space: nowrap; }
+.upd::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2f9e5b; margin-right: 6px; vertical-align: 1px; }
+.pn { display: grid; gap: 14px; align-content: start; }
+.ph { display: flex; align-items: center; gap: 10px; }
+.ph .sym { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+.ph .nm { display: block; font-size: 12px; color: var(--mut); margin-top: 4px; }
+.ph .sp { flex: 1; }
+.ph .tp { margin-left: 0; }
+.ch { background: var(--chart); border-radius: 8px; padding: 8px 4px 8px 8px; }
+.kv { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 12px; }
+.kv small { display: block; font-size: 11px; color: var(--mut); margin-bottom: 3px; }
+.kv b { font: 600 14px var(--num); white-space: nowrap; }
+.why { margin: 0; font-size: 13px; line-height: 1.45; color: var(--mut); }
+.why b { color: var(--ink); }
+.parts { display: grid; gap: 7px; }
+.parts div { display: grid; grid-template-columns: 84px 1fr 28px; gap: 10px; align-items: center; font-size: 12px; color: var(--mut); }
+.parts em { font: 500 12px var(--num); color: var(--ink); text-align: right; }
+.btns { display: flex; gap: 8px; }
+.bd .btns > * { flex: 1; text-align: center; padding: 10px 12px; font-weight: 600; font-size: 13px; }
+.bd .btns .pri { background: var(--ink); color: #fff; }
+.btns .sec { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ---- A, Desk: a dense table with the panel attached, like a trading terminal in a light theme ---- */
+.vA { --bg: #fff; --panel: #fff; --chart: #f6f7f9; --row: #f4f5f7; --sel: #edf0f4; --line: #e3e5e9; --ink: #15181c; --mut: #5d646d; --dim: #b3b8c0; --eqh: #a15c00; --eql: #0b6bcb; }
+.vA .top { display: flex; align-items: center; gap: 18px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.vA .word { font-size: 15px; }
+.vA .groups { display: flex; align-self: stretch; gap: 2px; margin-left: 10px; }
+.vA .groups button { display: flex; align-items: center; padding: 0 10px; font-weight: 500; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.vA .groups button:hover { color: var(--ink); }
+.vA .groups button.on { color: var(--ink); border-bottom-color: var(--ink); }
+.vA .groups i { display: none; }
+.vA .srch { margin-left: auto; width: 220px; height: 32px; padding: 0 10px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.vA .srch:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.vA .gh { font-weight: 500; color: var(--mut); }
+.vA .gh:hover { color: var(--ink); }
+.vA .tools { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+.vA .seg { display: inline-flex; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); background: var(--row); }
+.vA .seg button { padding: 6px 11px; font: 500 12px var(--num); color: var(--mut); }
+.vA .seg button + button { box-shadow: inset 1px 0 0 var(--line); }
+.vA .seg button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.vA .cnt { margin-left: auto; }
+.vA .main { display: grid; grid-template-columns: 1fr 400px; align-items: stretch; }
+.vA .tbl { border-right: 1px solid var(--line); min-height: 660px; }
+.vA .hd, .vA .r { grid-template-columns: 26px 16px 150px 70px 56px 1fr 128px 56px 104px; gap: 12px; padding: 0 16px; }
+.vA .hd { height: 32px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+.vA .r { height: 36px; border-bottom: 1px solid #eff0f2; }
+.vA .r.on { box-shadow: inset 2px 0 0 var(--ink); }
+.vA .mk small { display: none; }
+.vA .sd { font: 600 11px var(--num); }
+.vA .sd.hi { color: var(--eqh); }
+.vA .sd.lo { color: var(--eql); }
+.vA .more { border-bottom: 1px solid #eff0f2; }
+.vA .pn { padding: 16px; }
+.vA .btns > * { border-radius: 6px; }
+.vA .status { display: flex; gap: 18px; align-items: center; height: 30px; padding: 0 16px; border-top: 1px solid var(--line); background: #fafbfc; }
+
+/* ---- B, Rail: markets down the left like an app, cards with thin borders, red for highs as on the landing page ---- */
+.vB { --bg: #f7f8fa; --panel: #fff; --chart: #f5f6f8; --row: #f3f4f6; --sel: #eceef2; --line: #e2e5ea; --ink: #14181f; --mut: #5b6472; --dim: #b6bcc6; --eqh: #c62a2f; --eql: #0b62c4; --hiBg: #ffe3e4; --loBg: #e3efff; --hiInk: #a11d22; --loInk: #0a4f9e;
+  display: grid; grid-template-columns: 200px 1fr; }
+.vB .rail { display: flex; flex-direction: column; gap: 14px; padding: 16px 12px; background: #fff; border-right: 1px solid var(--line); min-height: 740px; }
+.vB .word { font-size: 15px; padding: 2px 6px 4px; }
+.vB .srch { height: 34px; padding: 0 10px; border-radius: 8px; background: var(--row); }
+.vB .srch:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.vB .groups { display: grid; gap: 2px; }
+.vB .groups button { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; border-radius: 8px; font-weight: 500; color: var(--mut); }
+.vB .groups button:hover { background: var(--row); }
+.vB .groups button.on { background: var(--sel); color: var(--ink); }
+.vB .groups i { font: 400 11px var(--num); color: var(--mut); }
+.vB .railfoot { margin-top: auto; display: grid; gap: 10px; padding: 0 6px; }
+.vB .gh { font-size: 12px; font-weight: 500; color: var(--mut); }
+.vB .gh:hover { color: var(--ink); }
+.vB .work { padding: 16px; display: grid; gap: 12px; align-content: start; }
+.vB .tools { display: flex; align-items: center; gap: 12px; }
+.vB .seg { display: inline-flex; gap: 4px; }
+.vB .seg button { padding: 6px 10px; border-radius: 8px; font: 500 12px var(--num); color: var(--mut); background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.vB .seg button.on { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.vB .cnt { margin-left: auto; }
+.vB .main { display: grid; grid-template-columns: 1fr 360px; gap: 12px; align-items: start; }
+.vB .tbl, .vB .pn { background: var(--panel); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.vB .tbl { padding: 6px; }
+.vB .hd, .vB .r { grid-template-columns: 22px 16px 1fr 64px 62px 92px 112px 64px; gap: 10px; padding: 0 10px; }
+.vB .hd { height: 30px; }
+.vB .r { height: 46px; border-radius: 8px; }
+.vB .hits, .vB .h-hits { display: none; }
+.vB .mk small { display: block; margin-top: 2px; font-size: 11px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vB .sd { justify-self: start; font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 6px; }
+.vB .sd.hi { background: var(--hiBg); color: var(--hiInk); }
+.vB .sd.lo { background: var(--loBg); color: var(--loInk); }
+.vB .pn { padding: 16px; }
+.vB .kv { grid-template-columns: 1fr 1fr; justify-content: stretch; }
+.vB .btns > * { border-radius: 8px; }
+
+/* ---- C, Signal tidied: the current board with fewer pills, one control row, borders in place of shadows ---- */
+.vC { --bg: #f9f9fb; --panel: #fff; --chart: #f9f9fb; --row: #f0f0f3; --sel: #e8e8ec; --line: #d9d9e0; --ink: #1c2024; --mut: #60646c; --dim: #b9bbc6; --eqh: #ab6400; --eql: #0d74ce; --hiBg: #fff7c2; --loBg: #e6f4fe; --hiInk: #4f3422; --loInk: #113264; padding-bottom: 24px; font-size: 14px; }
+.vC .top { display: flex; align-items: center; gap: 22px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.vC .word { font-size: 17px; font-weight: 800; letter-spacing: -.04em; }
+.vC .srch { margin-left: auto; width: 240px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--row); }
+.vC .srch:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.vC .gh { font-weight: 600; font-size: 13px; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: #fff; }
+.vC .ctl { display: flex; align-items: center; gap: 12px; padding: 16px 24px 8px; }
+.vC .groups { display: flex; gap: 2px; }
+.vC .groups button { padding: 7px 12px; border-radius: 999px; font-weight: 500; color: var(--mut); }
+.vC .groups button:hover:not(.on) { background: var(--row); }
+.vC .groups button.on { background: var(--ink); color: #fff; }
+.vC .groups i { display: none; }
+.vC .tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.vC .seg { display: inline-flex; background: var(--row); border-radius: 10px; padding: 3px; gap: 2px; }
+.vC .seg button { padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--mut); }
+.vC .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(28, 32, 36, .12); }
+.vC .sub { display: flex; justify-content: flex-end; gap: 16px; padding: 0 28px 8px; }
+.vC .main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 0 24px; align-items: start; }
+.vC .tbl, .vC .pn { background: var(--panel); border-radius: 16px; box-shadow: 0 0 0 1px var(--line); }
+.vC .tbl { padding: 8px; }
+.vC .hd, .vC .r { grid-template-columns: 24px 18px 1fr 70px 66px 110px 124px 52px 96px; gap: 10px; padding: 0 10px; }
+.vC .hd { height: 30px; }
+.vC .r { height: 40px; border-radius: 10px; }
+.vC .mk b { font-weight: 700; }
+.vC .mk small { display: none; }
+.vC .sd { justify-self: start; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.vC .sd.hi { background: var(--hiBg); color: var(--hiInk); }
+.vC .sd.lo { background: var(--loBg); color: var(--loInk); }
+.vC .pn { padding: 18px; }
+.vC .ph .sym { font-size: 24px; font-weight: 800; letter-spacing: -.04em; }
+.bd.vC .btns > * { border-radius: 999px; padding: 11px 14px; }
+
+/* "Get emails" on each board: the one way into sign-in */
+.vA .eml { padding: 7px 11px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 600; font-size: 12px; }
+.vB .eml { text-align: center; padding: 9px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 600; font-size: 12px; }
+.vC .eml { font-weight: 600; font-size: 13px; padding: 8px 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ---- sign-in, market picker and the daily email ---- */
+.ob { --ink: #15181c; --mut: #5d646d; --line: #e3e5e9; --row: #f4f5f7; --num: "Geist Mono", ui-monospace, monospace; display: grid; gap: 20px; padding: 32px; background: #fff; color: var(--ink); font-family: "Geist", system-ui, sans-serif; font-size: 14px; line-height: 1.4; }
+.ob * { box-sizing: border-box; }
+.ob button { all: unset; cursor: pointer; font: inherit; }
+.ob button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ob h2 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
+.ob p { margin: 0; color: var(--mut); }
+.ob .word { font-size: 15px; }
+.ob .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border-radius: 10px; box-shadow: inset 0 0 0 1px #cfd3da; font-weight: 600; }
+.ob .gbtn:hover { background: var(--row); }
+.ob .or { display: flex; align-items: center; gap: 12px; color: var(--mut); font-size: 12px; }
+.ob .or::before, .ob .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.ob .mail { display: flex; gap: 8px; }
+.ob .mail input { all: unset; flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px #cfd3da; user-select: text; -webkit-user-select: text; cursor: text; }
+.ob .mail input:focus { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ob .pri { display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 18px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; white-space: nowrap; }
+.ob .skip { justify-self: start; color: var(--mut); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; }
+.ob .grp { display: grid; gap: 8px; }
+.ob .gname { display: flex; align-items: baseline; gap: 12px; font: 500 12px var(--num); color: var(--mut); }
+.ob .gname button { font: 500 12px "Geist", sans-serif; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
+.ob .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob .chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; font-size: 13px; }
+.ob .chip small { font-weight: 400; font-size: 12px; color: var(--mut); }
+.ob .chip::before { content: ""; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px #a9afb9; font-size: 11px; line-height: 1; color: #fff; }
+.ob .chip:hover { background: var(--row); }
+.ob .chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ob .chip[aria-pressed="true"]::before { content: "✓"; background: var(--ink); box-shadow: none; }
+.ob .foot { display: flex; align-items: center; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ob .foot .cntm { font: 500 13px var(--num); color: var(--mut); margin-right: auto; }
+.ob .foot .skip { padding: 0; }
+.em .mhead { display: grid; gap: 4px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.em .mhead small { font-size: 12px; color: var(--mut); }
+.em .mhead b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.em .mrow { display: grid; grid-template-columns: 86px 44px 46px 1fr auto 30px; gap: 10px; align-items: center; height: 36px; border-bottom: 1px solid #eff0f2; font-size: 13px; }
+.em .mrow b { font-weight: 600; }
+.em .mrow .tf { font: 500 12px var(--num); color: var(--mut); }
+.em .mrow .hi { font: 600 11px var(--num); color: #a15c00; }
+.em .mrow .lo { font: 600 11px var(--num); color: #0b6bcb; }
+.em .mrow .n { font-family: var(--num); text-align: right; }
+.em .mrow .aw { color: var(--mut); font-size: 12px; }
+.em .mrow .aw u { text-decoration: none; margin-left: 3px; font-family: "Geist", sans-serif; }
+.em .mrow em { font: 600 12px var(--num); font-style: normal; text-align: right; }
+.em .mfoot { display: flex; gap: 16px; font-size: 12px; color: var(--mut); }
+.em .mfoot span { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="vp" aria-label="Design canvas. Drag to move, scroll to pan, Ctrl or pinch to zoom.">
+  <div id="world">
+    <section class="frame" id="fA" style="left:0"><div class="flabel" data-jump="fA">A Desk <span>dense table, panel attached</span></div><div class="fbody bd vA"></div></section>
+    <section class="frame" id="fB" style="left:1400px"><div class="flabel" data-jump="fB">B Rail <span>markets down the side, red highs</span></div><div class="fbody bd vB"></div></section>
+    <section class="frame" id="fC" style="left:2800px"><div class="flabel" data-jump="fC">C Signal, tidied <span>today's board with fewer pills</span></div><div class="fbody bd vC"></div></section>
+
+    <section class="frame" id="fD" style="left:0;top:1060px;width:480px"><div class="flabel" data-jump="fD">1 Sign in <span>only after "Get emails"</span></div>
+      <div class="fbody ob">
+        <span class="word" data-logo></span>
+        <div><h2>Sign in</h2><p>For the daily email. The board needs no account.</p></div>
+        <button type="button" class="gbtn" data-next="fE"><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</button>
+        <div class="or">or</div>
+        <div class="mail"><input type="email" placeholder="you@example.com" aria-label="Email"><button type="button" class="pri" data-next="fE">Email me a link</button></div>
+        <button type="button" class="skip" data-next="fA">Not now</button>
+      </div></section>
+    <section class="frame" id="fE" style="left:600px;top:1060px;width:760px"><div class="flabel" data-jump="fE">2 Pick markets <span>one page, then you are on the board</span></div><div class="fbody ob" id="obMarkets"></div></section>
+    <section class="frame" id="fF" style="left:1480px;top:1060px;width:560px"><div class="flabel" data-jump="fF">3 The daily email <span>cleanest levels on your markets</span></div><div class="fbody ob em" id="obEmail"></div></section>
+  </div>
+</div>
+<nav id="ctl" aria-label="Canvas"><button type="button" data-go="fA">A</button><button type="button" data-go="fB">B</button><button type="button" data-go="fC">C</button><span class="sep"></span><button type="button" data-go="fD">Sign in</button><button type="button" data-go="fE">Markets</button><button type="button" data-go="fF">Email</button><span class="sep"></span><button type="button" id="zOut" aria-label="Zoom out">−</button><span id="zl">100%</span><button type="button" id="zIn" aria-label="Zoom in">+</button><button type="button" id="zFit">Fit</button></nav>
+
+<script>
+(() => {
+// ---------- simulated markets ----------
+const NOW = Math.floor(Date.UTC(2026, 11, 30, 18, 30) / 1000 / 900) * 900;
+const TFS = [
+  { id: "15m", label: "15m", sec: 900, keep: 240, tv: "15", w: 40 },
+  { id: "1h", label: "1H", sec: 3600, keep: 240, tv: "60", w: 60 },
+  { id: "4h", label: "4H", sec: 14400, keep: 240, tv: "240", w: 80 },
+  { id: "1d", label: "1D", sec: 86400, keep: 150, tv: "D", w: 100 },
+  { id: "1w", label: "1W", sec: 604800, keep: 200, tv: "W", w: 100 },
+];
+// symbol, name, group, price, daily move, size of one unit, decimals, price step, TradingView symbol, unit
+const INS = [
+  ["EURUSD", "Euro / US Dollar", "Forex", 1.0842, 0.005, 0.0001, 5, 0, "OANDA:EURUSD", "pips"],
+  ["GBPUSD", "British Pound / US Dollar", "Forex", 1.2965, 0.0055, 0.0001, 5, 0, "OANDA:GBPUSD", "pips"],
+  ["USDJPY", "US Dollar / Japanese Yen", "Forex", 151.42, 0.006, 0.01, 3, 0, "OANDA:USDJPY", "pips"],
+  ["USDCHF", "US Dollar / Swiss Franc", "Forex", 0.8813, 0.005, 0.0001, 5, 0, "OANDA:USDCHF", "pips"],
+  ["AUDUSD", "Australian Dollar / US Dollar", "Forex", 0.6571, 0.006, 0.0001, 5, 0, "OANDA:AUDUSD", "pips"],
+  ["USDCAD", "US Dollar / Canadian Dollar", "Forex", 1.3874, 0.004, 0.0001, 5, 0, "OANDA:USDCAD", "pips"],
+  ["NZDUSD", "New Zealand Dollar / US Dollar", "Forex", 0.5968, 0.0065, 0.0001, 5, 0, "OANDA:NZDUSD", "pips"],
+  ["EURGBP", "Euro / British Pound", "Crosses", 0.8362, 0.0035, 0.0001, 5, 0, "OANDA:EURGBP", "pips"],
+  ["EURJPY", "Euro / Japanese Yen", "Crosses", 164.18, 0.0065, 0.01, 3, 0, "OANDA:EURJPY", "pips"],
+  ["GBPJPY", "British Pound / Japanese Yen", "Crosses", 196.3, 0.0075, 0.01, 3, 0, "OANDA:GBPJPY", "pips"],
+  ["AUDJPY", "Australian Dollar / Japanese Yen", "Crosses", 99.5, 0.0075, 0.01, 3, 0, "OANDA:AUDJPY", "pips"],
+  ["EURAUD", "Euro / Australian Dollar", "Crosses", 1.6498, 0.0055, 0.0001, 5, 0, "OANDA:EURAUD", "pips"],
+  ["CADJPY", "Canadian Dollar / Japanese Yen", "Crosses", 109.1, 0.0065, 0.01, 3, 0, "OANDA:CADJPY", "pips"],
+  ["NQ", "Nasdaq 100", "Indices", 20850, 0.012, 1, 2, 0.25, "CME_MINI:NQ1!", "handles"],
+  ["ES", "S&P 500", "Indices", 5862, 0.009, 1, 2, 0.25, "CME_MINI:ES1!", "handles"],
+  ["YM", "Dow Jones", "Indices", 42410, 0.008, 1, 0, 1, "CBOT_MINI:YM1!", "handles"],
+  ["RTY", "Russell 2000", "Indices", 2230, 0.013, 1, 1, 0.1, "CME_MINI:RTY1!", "handles"],
+  ["FDAX", "DAX", "Indices", 19480, 0.01, 1, 1, 0.5, "EUREX:FDAX1!", "handles"],
+  ["GC", "Gold", "Commodities", 2738.5, 0.009, 1, 1, 0.1, "COMEX:GC1!", "ticks"],
+  ["SI", "Silver", "Commodities", 33.6, 0.016, 0.1, 2, 0.005, "COMEX:SI1!", "ticks"],
+  ["CL", "Crude Oil", "Commodities", 71.4, 0.02, 0.1, 2, 0.01, "NYMEX:CL1!", "ticks"],
+  ["NG", "Natural Gas", "Commodities", 2.84, 0.03, 0.01, 3, 0.001, "NYMEX:NG1!", "ticks"],
+  ["BTC", "Bitcoin", "Crypto", 67400, 0.028, 1, 0, 1, "BINANCE:BTCUSDT", "$"],
+  ["ETH", "Ethereum", "Crypto", 2510, 0.034, 1, 1, 0.1, "BINANCE:ETHUSDT", "$"],
+  ["SOL", "Solana", "Crypto", 168.2, 0.045, 0.1, 2, 0.01, "BINANCE:SOLUSDT", "$"],
+].map((a, i) => ({ sym: a[0], name: a[1], group: a[2], px: a[3], vol: a[4], pip: a[5], dp: a[6], tick: a[7], tv: a[8], unit: a[9], seed: 9173 + i * 7919 }));
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return () => Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u());
+}
+function aggregate(b15, sec) {
+  const out = [];
+  for (const b of b15) {
+    const t = Math.floor(b.t / sec) * sec, last = out[out.length - 1];
+    if (last && last.t === t) { last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c; }
+    else out.push({ t, o: b.o, h: b.h, l: b.l, c: b.c });
+  }
+  return out;
+}
+function atrOf(c, len = 14) {
+  const out = []; let tot = 0;
+  for (let i = 0; i < c.length; i++) {
+    const k = c[i];
+    const tr = i === 0 ? k.h - k.l : Math.max(k.h - k.l, Math.abs(k.h - c[i - 1].c), Math.abs(k.l - c[i - 1].c));
+    if (i < len) { tot += tr; out.push(tot / (i + 1)); } else out.push((out[i - 1] * (len - 1) + tr) / len);
+  }
+  return out;
+}
+function gen(inst) {
+  const g = rng(inst.seed), sig = inst.vol / Math.sqrt(96), SUB = 4, TH = 0.004, n = 150 * 96 + 64;
+  const bars = []; let y = 0;
+  for (let k = 0; k < n; k++) {
+    const pts = [y];
+    for (let s = 0; s < SUB; s++) { y = y * (1 - TH / SUB) + (sig / 2) * g(); pts.push(y); }
+    const wk = sig * 0.18, h = Math.max(...pts) + Math.abs(g()) * wk, l = Math.min(...pts) - Math.abs(g()) * wk;
+    bars.push({ t: NOW - (n - 1 - k) * 900, o: pts[0], h, l, c: y });
+  }
+  const toPx = v => inst.px * Math.exp(v - y);
+  const b15 = bars.map(b => ({ t: b.t, o: toPx(b.o), h: toPx(b.h), l: toPx(b.l), c: toPx(b.c) }));
+  const series = {};
+  for (const tf of TFS) if (tf.id !== "1w") { const c = aggregate(b15, tf.sec).slice(-tf.keep); series[tf.id] = { c, atr: atrOf(c) }; }
+  // Weekly gets its own slower walk, about four years long, ending on the same price.
+  const gw = rng(inst.seed + 31), days = 1000, daily = []; let z = 0;
+  for (let k = 0; k < days; k++) {
+    const pts = [z];
+    for (let s = 0; s < 8; s++) { z = z * (1 - 0.03 / 8) + (inst.vol / Math.sqrt(8)) * gw(); pts.push(z); }
+    const h = Math.max(...pts) + Math.abs(gw()) * inst.vol * 0.15, l = Math.min(...pts) - Math.abs(gw()) * inst.vol * 0.15;
+    daily.push({ o: pts[0], h, l, c: z });
+  }
+  const wPx = v => inst.px * Math.exp(v - z), weeks = [], lastT = Math.floor(NOW / 604800) * 604800;
+  for (let k = 0; k < days; k += 5) {
+    const d = daily.slice(k, k + 5);
+    weeks.push({ t: lastT - (days / 5 - 1 - k / 5) * 604800, o: wPx(d[0].o), h: wPx(Math.max(...d.map(x => x.h))), l: wPx(Math.min(...d.map(x => x.l))), c: wPx(d[4].c) });
+  }
+  series["1w"] = { c: weeks, atr: atrOf(weeks) };
+  return { inst, series };
+}
+
+// Equal highs. Lows reuse this on flipped candles. Rules follow PLAN.md as of 2026-12-30.
+function findLevels(c, atr, tolAbs) {
+  const N = 2, GAP = 4, last = c.length - 2, groups = [];
+  for (let i = N; i <= last - N; i++) {
+    const h = c[i].h; let ok = true;
+    for (let k = i - N; k < i && ok; k++) if (!(h > c[k].h)) ok = false;
+    for (let k = i + 1; k <= i + N && ok; k++) if (!(h >= c[k].h)) ok = false;
+    if (!ok) continue;
+    let best = null;
+    for (const g of groups) {
+      const lt = g.t[g.t.length - 1];
+      if (i - lt < GAP || Math.max(g.max, h) - Math.min(g.min, h) > tolAbs) continue;
+      let between = -Infinity;
+      for (let k = lt + 1; k < i; k++) if (c[k].h > between) between = c[k].h;
+      if (between > Math.max(g.max, h)) continue;
+      if (!best || Math.abs(g.max - h) < Math.abs(best.max - h)) best = g;
+    }
+    if (best) { best.t.push(i); best.p.push(h); best.max = Math.max(best.max, h); best.min = Math.min(best.min, h); }
+    else groups.push({ t: [i], p: [h], max: h, min: h });
+  }
+  const out = [];
+  for (const g of groups) {
+    if (g.t.length < 2) continue;
+    const lt = g.t[g.t.length - 1];
+    // Swept and broken levels come off the board. Tapped ones stay, with a mark.
+    let state = "untouched", away = false, gone = false;
+    for (let j = lt + 1; j < c.length; j++) {
+      if (c[j].h > g.max) { gone = true; break; }
+      if (state === "untouched") { if (c[j].h < g.max - tolAbs) away = true; else if (away) state = "tapped"; }
+    }
+    if (gone) continue;
+    let rej = 0;
+    for (let q = 1; q < g.t.length; q++) {
+      let mn = Infinity;
+      for (let k = g.t[q - 1] + 1; k < g.t[q]; k++) mn = Math.min(mn, c[k].l);
+      rej += (g.max - mn) / atr[g.t[q]];
+    }
+    out.push({ touches: g.t, tp: g.p, price: g.max, spread: g.max - g.min, rej: rej / (g.t.length - 1), state });
+  }
+  return out;
+}
+const TOUCH_PTS = { 2: 45, 3: 72, 4: 88 };
+function score(n, spread, tolAbs, tf, rej) {
+  const parts = {
+    touch: n >= 5 ? 100 : TOUCH_PTS[n],
+    tight: Math.round(100 * Math.max(0, 1 - spread / tolAbs)),
+    tf: tf.w,
+    rej: Math.round(100 * Math.min(1, rej / 2.5)),
+  };
+  return { parts, total: Math.round(parts.touch * 0.35 + parts.tight * 0.25 + parts.tf * 0.2 + parts.rej * 0.2) };
+}
+const tidy = u => u >= 20 ? Math.round(u / 5) * 5 : u >= 5 ? Math.round(u) : Math.max(1, Math.round(u * 2) / 2);
+
+const ALL = [];
+for (const w of INS.map(gen)) {
+  const h1 = w.series["1h"], atr1h = h1.atr[h1.atr.length - 1], close = h1.c[h1.c.length - 1].c;
+  for (const tf of TFS) {
+    const sr = w.series[tf.id], c = sr.c;
+    const tolU = tidy(0.2 * sr.atr[sr.atr.length - 1] / w.inst.pip), tolAbs = tolU * w.inst.pip;
+    const flipped = c.map(k => ({ t: k.t, o: -k.o, h: -k.l, l: -k.h, c: -k.c }));
+    const found = findLevels(c, sr.atr, tolAbs).map(x => ({ ...x, side: "high" }))
+      .concat(findLevels(flipped, sr.atr, tolAbs).map(x => ({ ...x, side: "low", price: -x.price, tp: x.tp.map(v => -v) })));
+    for (const x of found) {
+      const s = score(x.touches.length, x.spread, tolAbs, tf, x.rej);
+      ALL.push({ ...x, id: w.inst.sym + "|" + tf.id + "|" + x.side + "|" + c[x.touches[0]].t, inst: w.inst, tf, sr, close, tolAbs, tolU,
+        spreadU: x.spread / w.inst.pip, dist: (x.price - close) / w.inst.pip, near: Math.abs(x.price - close) / atr1h,
+        ageSec: (c.length - 1 - x.touches[0]) * tf.sec, score: s.total, parts: s.parts });
+    }
+  }
+}
+ALL.sort((x, y) => y.score - x.score || x.near - y.near);
+
+// ---------- words and numbers ----------
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const fmtPx = (inst, v) => { if (inst.tick) v = Math.round(v / inst.tick) * inst.tick; return v.toLocaleString("en-US", { minimumFractionDigits: inst.dp, maximumFractionDigits: inst.dp }); };
+const num = u => { const a = Math.abs(u); return a >= 100 ? Math.round(a).toLocaleString("en-US") : a.toFixed(1); };
+const units = (inst, u, sign) => { const s = sign ? (u >= 0 ? "+" : "−") : "±"; return inst.unit === "$" ? s + "$" + num(u) : s + num(u) + "<u>" + inst.unit + "</u>"; };
+const fmtAge = s => { const d = s / 86400; return d >= 730 ? Math.round(d / 365) + "y" : d >= 60 ? Math.round(d / 30) + "mo" : d >= 1 ? Math.round(d) + "d" : Math.max(1, Math.round(s / 3600)) + "h"; };
+const why = L => {
+  const sw = L.parts.rej >= 70 ? "clear swings between them" : L.parts.rej >= 40 ? "some movement between them" : "little movement between them";
+  const within = L.spreadU < 0.05 ? "at the same price" : "within " + num(L.spreadU) + " " + (L.inst.unit === "$" ? "dollars" : L.inst.unit) + " of each other";
+  return `${L.touches.length} touches ${within}, ${sw}, on the ${L.tf.label}.`;
+};
+const tvUrl = L => "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(L.inst.tv) + "&interval=" + L.tf.tv;
+const PARTS = [["tight", "Lines up"], ["rej", "Clear swings"], ["touch", "Touches"], ["tf", "Timeframe"]];
+const GROUPS = [["All", "All"], ["Watch", "Watchlist"], ["Forex", "Forex"], ["Crosses", "Crosses"], ["Indices", "Indices"], ["Commodities", "Commodities"], ["Crypto", "Crypto"]];
+const GITHUB = "https://github.com/edwin-lin777/bs-liquidity";
+const logo = size => `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><path d="M24 17.5C21 11.5 13 7.5 4.5 8.5C7 16.5 14 22.5 20.5 24C20.5 28.5 19 32.5 16.5 36H31.5C29 32.5 27.5 28.5 27.5 24C34 22.5 41 16.5 43.5 8.5C35 7.5 27 11.5 24 17.5ZM16.5 36H31.5L32 42H16Z" fill="#1c2024" stroke="#1c2024" stroke-width="1.6" stroke-linejoin="round" transform="translate(24 36) scale(.42) rotate(-12) translate(-24 -36)"/><path d="M10.53 34.5A14 14 0 0 0 37.47 34.5Z" fill="#0090ff"/><path d="M28.5 14.95C28.13 16.07 27 16.98 27 17.95A1.5 1.5 0 0 0 30 17.95C30 16.98 28.88 16.07 28.5 14.95Z" fill="#0090ff" transform="rotate(-20 28.5 17.8)"/><path d="M24 2.7C20.5 13.2 10 21.6 10 30.7A14 14 0 0 0 38 30.7C38 21.6 27.5 13.2 24 2.7Z" fill="none" stroke="#1c2024" stroke-width="2.8" stroke-linejoin="round"/></svg>`;
+const SEARCH = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>`;
+
+function chart(L, W, H) {
+  const c = L.sr.c, tol = L.tolAbs, first = L.touches[0];
+  const k0 = Math.max(0, Math.min(first - 8, c.length - 70), c.length - 200), n = c.length - k0, PR = 78, PW = W - PR;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = k0; k < c.length; k++) { lo = Math.min(lo, c[k].l); hi = Math.max(hi, c[k].h); }
+  const b1 = L.side === "high" ? L.price - tol : L.price, b2 = L.side === "high" ? L.price : L.price + tol;
+  lo = Math.min(lo, b1); hi = Math.max(hi, b2);
+  const pad = (hi - lo) * 0.07; lo -= pad; hi += pad;
+  const X = k => (k - k0 + 0.5) * PW / n, Y = v => 6 + (hi - v) / (hi - lo) * (H - 12), bw = Math.max(1, PW / n * 0.6);
+  let wick = "", up = "", dn = "";
+  for (let k = k0; k < c.length; k++) {
+    const b = c[k], x = X(k);
+    wick += `M${x.toFixed(1)} ${Y(b.h).toFixed(1)}V${Y(b.l).toFixed(1)}`;
+    const y1 = Y(Math.max(b.o, b.c)), y2 = Math.max(y1 + 1, Y(Math.min(b.o, b.c)));
+    const r = `M${(x - bw / 2).toFixed(1)} ${y1.toFixed(1)}h${bw.toFixed(1)}V${y2.toFixed(1)}h${(-bw).toFixed(1)}Z`;
+    if (b.c >= b.o) up += r; else dn += r;
+  }
+  const col = L.side === "high" ? "var(--eqh)" : "var(--eql)", xs = X(Math.max(first, k0)), yl = Y(L.price);
+  let marks = "";
+  L.touches.forEach((t, i) => { if (t >= k0) marks += `<circle cx="${X(t).toFixed(1)}" cy="${Y(L.tp[i]).toFixed(1)}" r="4.5" style="fill:none;stroke:${col};stroke-width:1.6"/>`; });
+  let yc = Y(L.close); if (Math.abs(yc - yl) < 18) yc = yc > yl ? yl + 18 : yl - 18;
+  const tag = (y, txt, solid, color) => `<rect x="${PW + 6}" y="${(y - 9).toFixed(1)}" width="${PR - 10}" height="18" rx="4" style="fill:${solid ? color : "var(--panel)"};stroke:${color}"/><text x="${PW + 6 + (PR - 10) / 2}" y="${(y + 4).toFixed(1)}" text-anchor="middle" style="font:500 10.5px var(--num);fill:${solid ? "var(--panel)" : color}">${txt}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="${esc(L.inst.sym + " " + L.tf.label)} chart">
+    <rect x="${xs.toFixed(1)}" y="${Y(b2).toFixed(1)}" width="${(PW - xs).toFixed(1)}" height="${Math.max(1, Y(b1) - Y(b2)).toFixed(1)}" style="fill:${col};opacity:.14"/>
+    <path d="${wick}" style="stroke:var(--dim);stroke-width:1;fill:none"/><path d="${up}" style="fill:var(--panel);stroke:var(--mut);stroke-width:1"/><path d="${dn}" style="fill:var(--mut)"/>
+    <line x1="${xs.toFixed(1)}" x2="${PW}" y1="${yl.toFixed(1)}" y2="${yl.toFixed(1)}" style="stroke:${col};stroke-width:1.6"/>
+    <line x1="0" x2="${PW}" y1="${Y(L.close).toFixed(1)}" y2="${Y(L.close).toFixed(1)}" style="stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3;opacity:.6"/>
+    ${marks}${tag(yl, fmtPx(L.inst, L.price), false, col)}${tag(yc, fmtPx(L.inst, L.close), true, "var(--ink)")}</svg>`;
+}
+
+// ---------- one board, in look A, B or C ----------
+const LOOK = {
+  A: { rows: 16, chart: [368, 230], arrows: false,
+    shell: `<header class="top"><span class="word">${logo(22)}<span>BS Liquidity</span></span><nav class="groups" data-slot="groups" aria-label="Markets"></nav><label class="srch">${SEARCH}<input type="search" placeholder="Search market" aria-label="Search market"></label><button type="button" class="eml" data-act="emails">Get emails</button><a class="gh" href="${GITHUB}" target="_blank" rel="noopener">GitHub ↗</a></header>
+      <div class="tools"><span data-slot="filters" style="display:contents"></span><span class="cnt" data-slot="count"></span></div>
+      <div class="main"><section class="tbl" data-slot="list"></section><aside class="pn" data-slot="panel"></aside></div>
+      <footer class="status"><span class="upd">Updated 4 min ago</span><span class="cnt">25 of 25 markets</span></footer>` },
+  B: { rows: 13, chart: [328, 190], arrows: true,
+    shell: `<div class="rail"><span class="word">${logo(22)}<span>BS Liquidity</span></span><label class="srch">${SEARCH}<input type="search" placeholder="Search market" aria-label="Search market"></label><nav class="groups" data-slot="groups" aria-label="Markets"></nav><div class="railfoot"><span class="upd">Updated 4 min ago</span><button type="button" class="eml" data-act="emails">Get emails</button><a class="gh" href="${GITHUB}" target="_blank" rel="noopener">GitHub ↗</a></div></div>
+      <div class="work"><div class="tools"><span data-slot="filters" style="display:contents"></span><span class="cnt" data-slot="count"></span></div>
+      <div class="main"><section class="tbl" data-slot="list"></section><aside class="pn" data-slot="panel"></aside></div></div>` },
+  C: { rows: 12, chart: [384, 220], arrows: true,
+    shell: `<header class="top"><span class="word">${logo(28)}<span>BS Liquidity</span></span><label class="srch">${SEARCH}<input type="search" placeholder="Search market" aria-label="Search market"></label><button type="button" class="eml" data-act="emails">Get emails</button><a class="gh" href="${GITHUB}" target="_blank" rel="noopener">GitHub ↗</a></header>
+      <div class="ctl"><nav class="groups" data-slot="groups" aria-label="Markets"></nav><div class="tools" data-slot="filters"></div></div>
+      <div class="sub"><span class="cnt" data-slot="count"></span><span class="upd">Updated 4 min ago</span></div>
+      <div class="main"><section class="tbl" data-slot="list"></section><aside class="pn" data-slot="panel"></aside></div>` },
+};
+
+function Board(root, key) {
+  const V = LOOK[key];
+  const S = { group: "All", tfs: new Set(TFS.map(t => t.id)), side: "both", q: "", sel: null, selSym: null, limit: V.rows, watch: new Set(["NQ", "EURUSD", "GC"]) };
+  root.innerHTML = V.shell;
+  const slot = name => root.querySelector(`[data-slot="${name}"]`);
+
+  // Rows for one market group. The same level found on two timeframes is shown once, with both named.
+  const rowsFor = group => {
+    const q = S.q.trim().toUpperCase(), seen = new Map(), out = [];
+    for (const L of ALL) {
+      const inGroup = group === "All" || (group === "Watch" ? S.watch.has(L.inst.sym) : L.inst.group === group);
+      if (!inGroup || !L.inst.sym.includes(q) || !S.tfs.has(L.tf.id) || !(S.side === "both" || L.side === S.side)) continue;
+      const k = L.inst.sym + "|" + L.side + "|" + fmtPx(L.inst, L.price), first = seen.get(k);
+      if (first) { if (first.L.tf !== L.tf && !first.also.includes(L.tf.label)) first.also.push(L.tf.label); continue; }
+      const row = { L, also: [] }; seen.set(k, row); out.push(row);
+    }
+    return out;
+  };
+  const sideTxt = L => (V.arrows ? (L.side === "high" ? "▲ " : "▼ ") : "") + (L.side === "high" ? "EQH" : "EQL");
+  const star = inst => `<span class="st ${S.watch.has(inst.sym) ? "on" : ""}" data-act="star" data-sym="${inst.sym}" role="button" aria-label="Watch ${inst.sym}">★</span>`;
+  const meter = v => `<span class="meter"><i style="width:${v}%"></i></span>`;
+  const tapped = L => L.state === "tapped" ? `<em class="tp">tapped</em>` : "";
+  const seg = (name, opts, on) => `<div class="seg">${opts.map(([v, t]) => `<button type="button" data-act="${name}" data-v="${v}" class="${on(v) ? "on" : ""}">${t}</button>`).join("")}</div>`;
+
+  function draw() {
+    const rows = rowsFor(S.group);
+    const pick = rows.find(x => x.L.id === S.sel) || rows.find(x => x.L.inst.sym === S.selSym) || rows[0];
+    S.sel = pick ? pick.L.id : null; S.selSym = pick ? pick.L.inst.sym : null;
+
+    slot("groups").innerHTML = GROUPS.map(([v, t]) => `<button type="button" data-act="group" data-v="${v}" class="${S.group === v ? "on" : ""}">${v === "Watch" && key !== "B" ? "★ " : ""}${t}<i>${rowsFor(v).length}</i></button>`).join("");
+    slot("filters").innerHTML = seg("tf", TFS.map(t => [t.id, t.label]), v => S.tfs.has(v))
+      + seg("side", [["both", "Both"], ["high", V.arrows ? "▲ Highs" : "Highs"], ["low", V.arrows ? "▼ Lows" : "Lows"]], v => S.side === v);
+    slot("count").textContent = rows.length + " levels";
+
+    slot("list").innerHTML = `<div class="hd"><span>#</span><span></span><span>Market</span><span>TF</span><span>Side</span><span class="rt">Level</span><span class="rt">Away</span><span class="h-hits">Hits</span><span>Score</span></div>`
+      + (rows.slice(0, S.limit).map(({ L, also }, i) => `<div class="r ${pick && L.id === pick.L.id ? "on" : ""}" data-act="sel" data-id="${L.id}">
+          <span class="rk">${i + 1}</span>${star(L.inst)}
+          <span class="mk"><span><b>${L.inst.sym}</b>${tapped(L)}</span><small>${esc(L.inst.name)}</small></span>
+          <span class="tf">${L.tf.label}${also.length ? `<i>+${also.join(" ")}</i>` : ""}</span>
+          <span class="sd ${L.side === "high" ? "hi" : "lo"}">${sideTxt(L)}</span>
+          <span class="n">${fmtPx(L.inst, L.price)}</span>
+          <span class="n aw">${units(L.inst, L.dist, true)}</span>
+          <span class="hits">${"<i></i>".repeat(Math.min(5, L.touches.length))}</span>
+          <span class="sc">${meter(L.score)}<em>${L.score}</em></span></div>`).join("") || `<div class="empty">Nothing here</div>`)
+      + (rows.length > S.limit ? `<button type="button" class="more" data-act="more">Show more</button>` : "");
+
+    const L = pick && pick.L;
+    slot("panel").innerHTML = !L ? `<div class="empty">Nothing here</div>` : `
+      <div class="ph"><div><b class="sym">${L.inst.sym}</b><span class="nm">${esc(L.inst.name)}</span></div><span class="tf">${L.tf.label}</span><span class="sd ${L.side === "high" ? "hi" : "lo"}">${sideTxt(L)}</span>${tapped(L)}<span class="sp"></span>${star(L.inst)}</div>
+      <div class="ch">${chart(L, V.chart[0], V.chart[1])}</div>
+      <div class="kv"><div><small>Away</small><b>${units(L.inst, L.dist, true)}</b></div><div><small>Touches</small><b>${L.touches.length}</b></div><div><small>Age</small><b>${fmtAge(L.ageSec)}</b></div><div><small>Equal within</small><b>${units(L.inst, L.tolU, false)}</b></div></div>
+      <p class="why"><b>Score ${L.score}.</b> ${why(L)}</p>
+      <div class="parts">${PARTS.map(([k, t]) => `<div><span>${t}</span>${meter(L.parts[k])}<em>${L.parts[k]}</em></div>`).join("")}</div>
+      <div class="btns"><button type="button" class="pri" data-act="copy" data-v="${fmtPx(L.inst, L.price)}">Copy ${fmtPx(L.inst, L.price)}</button><a class="sec" href="${tvUrl(L)}" target="_blank" rel="noopener">TradingView ↗</a></div>`;
+  }
+
+  root.addEventListener("click", e => {
+    const el = e.target.closest("[data-act]"); if (!el || !root.contains(el)) return; const d = el.dataset;
+    switch (d.act) {
+      case "group": S.group = d.v; S.limit = V.rows; break;
+      case "tf": if (S.tfs.has(d.v)) { if (S.tfs.size > 1) S.tfs.delete(d.v); } else S.tfs.add(d.v); break;
+      case "side": S.side = d.v; break;
+      case "sel": S.sel = d.id; S.selSym = null; break;
+      case "more": S.limit += V.rows; break;
+      case "star": S.watch.has(d.sym) ? S.watch.delete(d.sym) : S.watch.add(d.sym); break;
+      case "emails": fitTo(["fD"], 1); return;
+      case "copy": try { navigator.clipboard.writeText(d.v.replace(/,/g, "")).catch(() => {}); } catch (_) {} el.textContent = "Copied"; return;
+    }
+    draw();
+  });
+  root.addEventListener("input", e => { if (e.target.matches(".srch input")) { S.q = e.target.value; S.limit = V.rows; draw(); } });
+  draw();
+}
+Board(document.querySelector("#fA .bd"), "A");
+Board(document.querySelector("#fB .bd"), "B");
+Board(document.querySelector("#fC .bd"), "C");
+
+// ---------- sign-in, market picker, daily email ----------
+document.querySelectorAll("[data-logo]").forEach(el => { el.innerHTML = logo(22) + "<span>BS Liquidity</span>"; });
+const picked = new Set(["NQ", "EURUSD", "GC"]);
+const obMarkets = document.getElementById("obMarkets"), obEmail = document.getElementById("obEmail");
+const groupNames = [...new Set(INS.map(i => i.group))];
+function drawMarkets() {
+  obMarkets.innerHTML = `<div><h2>Which markets?</h2><p>One email a day with the cleanest levels on these. Your starred markets are ticked.</p></div>`
+    + groupNames.map(g => { const list = INS.filter(i => i.group === g), all = list.every(i => picked.has(i.sym));
+      return `<div class="grp"><div class="gname"><span>${g}</span><button type="button" data-all="${g}">${all ? "None" : "All"}</button></div><div class="chips">${list.map(i => `<button type="button" class="chip" data-sym="${i.sym}" aria-pressed="${picked.has(i.sym)}">${i.sym}${i.name.includes(" / ") ? "" : `<small>${esc(i.name)}</small>`}</button>`).join("")}</div></div>`; }).join("")
+    + `<div class="foot"><span class="cntm">${picked.size} ${picked.size === 1 ? "market" : "markets"}</span><button type="button" class="skip" data-next="fA">Skip</button><button type="button" class="pri" data-next="fF">Start emails</button></div>`;
+}
+function drawEmail() {
+  const syms = INS.map(i => i.sym).filter(s => picked.has(s)), rows = [];
+  for (const sym of syms) rows.push(...ALL.filter(L => L.inst.sym === sym).slice(0, 2));
+  obEmail.innerHTML = `<div class="mhead"><small>BS Liquidity · 07:00</small><b>Cleanest levels today: ${syms.slice(0, 4).join(", ") || "no markets picked"}${syms.length > 4 ? " and " + (syms.length - 4) + " more" : ""}</b></div>`
+    + `<div>${rows.map(L => `<div class="mrow"><b>${L.inst.sym}</b><span class="tf">${L.tf.label}</span><span class="${L.side === "high" ? "hi" : "lo"}">${L.side === "high" ? "EQH" : "EQL"}</span><span class="n">${fmtPx(L.inst, L.price)}</span><span class="n aw">${units(L.inst, L.dist, true)}</span><em>${L.score}</em></div>`).join("") || `<p>Pick a market to see it here.</p>`}</div>`
+    + `<button type="button" class="pri" data-next="fA" style="justify-self:start">Open the board</button>`
+    + `<div class="mfoot"><span>Change markets</span><span>Stop these emails</span></div>`;
+}
+obMarkets.addEventListener("click", e => {
+  const chip = e.target.closest("[data-sym]"), all = e.target.closest("[data-all]");
+  if (chip) picked.has(chip.dataset.sym) ? picked.delete(chip.dataset.sym) : picked.add(chip.dataset.sym);
+  else if (all) { const list = INS.filter(i => i.group === all.dataset.all), on = list.every(i => picked.has(i.sym)); list.forEach(i => on ? picked.delete(i.sym) : picked.add(i.sym)); }
+  else return;
+  drawMarkets(); drawEmail();
+});
+drawMarkets(); drawEmail();
+document.addEventListener("click", e => { const b = e.target.closest("[data-next]"); if (b) fitTo([b.dataset.next], 1); });
+
+// ---------- pan and zoom ----------
+const world = document.getElementById("world"), vp = document.getElementById("vp"), zl = document.getElementById("zl"), FR = ["fA", "fB", "fC", "fD", "fE", "fF"];
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const V = { x: 40, y: 40, s: 0.5 };
+const clampS = s => Math.min(2.5, Math.max(0.06, s));
+function apply() { world.style.transform = `translate(${V.x}px, ${V.y}px) scale(${V.s})`; let g = 24 * V.s; while (g < 12) g *= 4; vp.style.backgroundSize = `${g}px ${g}px`; vp.style.backgroundPosition = `${V.x}px ${V.y}px`; zl.textContent = Math.round(V.s * 100) + "%"; }
+let anim = 0; const stopAnim = () => { cancelAnimationFrame(anim); anim = 0; };
+function animTo(T) { stopAnim(); if (reduce) { Object.assign(V, T); apply(); return; } const from = { ...V }, t0 = performance.now(), dur = 420;
+  const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); V.x = from.x + (T.x - from.x) * e; V.y = from.y + (T.y - from.y) * e; V.s = from.s + (T.s - from.s) * e; apply(); anim = p < 1 ? requestAnimationFrame(step) : 0; }; anim = requestAnimationFrame(step); }
+function rectOf(ids) { let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity; for (const id of ids) { const el = document.getElementById(id); x1 = Math.min(x1, el.offsetLeft); y1 = Math.min(y1, el.offsetTop); x2 = Math.max(x2, el.offsetLeft + el.offsetWidth); y2 = Math.max(y2, el.offsetTop + el.offsetHeight); } return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }; }
+function target(ids, max = 1) { const r = rectOf(ids), bottom = document.getElementById("ctl").offsetHeight + 40, top = 24, aw = innerWidth - 48, ah = innerHeight - top - bottom; const s = clampS(Math.min(aw / r.w, ah / r.h, max)); return { s, x: (innerWidth - r.w * s) / 2 - r.x * s, y: top + Math.max(0, (ah - r.h * s) / 2) - r.y * s }; }
+const fitTo = (ids, max) => animTo(target(ids, max));
+function zoomAt(px, py, k0) { const s2 = clampS(V.s * k0), k = s2 / V.s; V.x = px - (px - V.x) * k; V.y = py - (py - V.y) * k; V.s = s2; apply(); }
+const PT = new Map(); let drag = null, pinch = null, suppress = false;
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+vp.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && e.button !== 0) return; stopAnim(); PT.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (PT.size === 1) drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, vx: V.x, vy: V.y, moved: false };
+  else if (PT.size === 2) { const [a, b] = [...PT.values()]; pinch = { d: dist(a, b), m: mid(a, b), s: V.s, x: V.x, y: V.y }; if (drag) drag.moved = true; } });
+vp.addEventListener("pointermove", e => { if (!PT.has(e.pointerId)) return; PT.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && PT.size >= 2) { const [a, b] = [...PT.values()], m = mid(a, b), s2 = clampS(pinch.s * dist(a, b) / pinch.d), k = s2 / pinch.s; V.s = s2; V.x = m.x - (pinch.m.x - pinch.x) * k; V.y = m.y - (pinch.m.y - pinch.y) * k; apply(); return; }
+  if (drag && e.pointerId === drag.id) { const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy; if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; vp.classList.add("panning"); try { vp.setPointerCapture(e.pointerId); } catch (_) {} } if (drag.moved) { V.x = drag.vx + dx; V.y = drag.vy + dy; apply(); } } });
+function endPointer(e) { if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (PT.size < 2) pinch = null;
+  if (PT.size === 0) { if (drag && drag.moved) { suppress = true; setTimeout(() => { suppress = false; }, 0); } drag = null; vp.classList.remove("panning"); }
+  else if (PT.size === 1) { const [id, p] = [...PT.entries()][0]; drag = { id, sx: p.x, sy: p.y, vx: V.x, vy: V.y, moved: true }; } }
+vp.addEventListener("pointerup", endPointer); vp.addEventListener("pointercancel", endPointer);
+vp.addEventListener("click", e => { if (suppress) { e.stopPropagation(); e.preventDefault(); } }, true);
+vp.addEventListener("wheel", e => { e.preventDefault(); stopAnim(); const k = e.deltaMode === 1 ? 20 : 1; if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * k * 0.01)))); else { V.x -= e.deltaX * k; V.y -= e.deltaY * k; apply(); } }, { passive: false });
+vp.addEventListener("dblclick", e => { const fl = e.target.closest(".flabel"); if (fl) fitTo([fl.dataset.jump], 1); });
+document.getElementById("ctl").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.go) fitTo([b.dataset.go], 1); else if (b.id === "zIn") zoomAt(innerWidth / 2, innerHeight / 2, 1.25); else if (b.id === "zOut") zoomAt(innerWidth / 2, innerHeight / 2, 0.8); else if (b.id === "zFit") fitTo(FR, 1); });
+document.addEventListener("keydown", e => { if (e.target.closest && e.target.closest("input")) return; if (e.key === "=" || e.key === "+") zoomAt(innerWidth / 2, innerHeight / 2, 1.25); else if (e.key === "-") zoomAt(innerWidth / 2, innerHeight / 2, 0.8); else if (e.key === "0") fitTo(FR, 1); });
+apply();
+const first = () => { if (rectOf(["fA"]).h > 0) { Object.assign(V, target(["fA"], 1)); apply(); } };
+first(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(first);
+})();
+</script>
+</body>
+</html>

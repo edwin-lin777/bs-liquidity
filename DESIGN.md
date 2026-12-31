@@ -124,10 +124,24 @@ Claude Code cannot open these links. Edwin needs to save the page source into th
 
 The reworked hero and the landing-to-board fade are on separate canvases in the landing page chat ("Frontend landing page design"). Their links are not listed here.
 
+## The board's look: "Desk" (2026-12-30)
+
+The board no longer uses the Signal layout or the Slate palette above. Edwin chose "A, Desk" on 2026-12-30. Details are at the top of `BOARD.md`.
+
+| Role | Colour |
+|---|---|
+| Background, panel | `#fff` |
+| Chart background | `#f6f7f9` |
+| Row hover / selected | `#f4f5f7` / `#edf0f4` |
+| Line | `#e3e5e9` |
+| Ink / muted / dim | `#15181c` / `#5d646d` / `#b3b8c0` |
+| EQH text / EQL text | `#a15c00` / `#0b6bcb` |
+
+Corners are 6px on controls and 8px on the chart. Fonts are still Geist and Geist Mono.
+
 ## Still open
 
-- Whether the board gets a more professional rework. Edwin said on 2026-11-24 that the board needs to look more professional. Two or three new versions were offered in the landing chat and he has not answered.
-- Board colour: amber or red for equal highs.
+- Board colour: amber or red for equal highs. Desk keeps amber.
 - The hero title.
 - Whether the whale and whole-page fish stay.
 - A phone layout for the board.

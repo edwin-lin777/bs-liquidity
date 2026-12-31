@@ -1,40 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { getCandles } from "@/lib/data";
+import { IS_SAMPLE, getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
+import MarketIcon from "./MarketIcon";
 import {
   GROUPS,
-  GROUP_UNITS,
   SCORE_PARTS,
   TF_LABEL,
   TIMEFRAMES,
   byKey,
   formatAge,
-  formatAway,
   formatPrice,
-  formatUnits,
+  inUnits,
   levelId,
+  mergeTimeframes,
   reason,
   sideClass,
   sideText,
   tradingViewUrl,
+  updatedText,
 } from "./helpers";
+import type { Row } from "./helpers";
 import { HINT_KEY, WATCHLIST_KEY, store, useStored, useStoredList } from "./stored";
 
 const GITHUB_URL = "https://github.com/edwin-lin777/bs-liquidity";
-const ROWS_PER_PAGE = 12;
+const ROWS_PER_PAGE = 20;
 
 function Logo({ size }: { size: number }) {
   const drop = "M24 2.7C20.5 13.2 10 21.6 10 30.7A14 14 0 0 0 38 30.7C38 21.6 27.5 13.2 24 2.7Z";
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width={size} height={size} aria-hidden="true">
-      <defs>
-        <clipPath id="logo-drop">
-          <path d={drop} />
-        </clipPath>
-      </defs>
       <path
         d="M24 17.5C21 11.5 13 7.5 4.5 8.5C7 16.5 14 22.5 20.5 24C20.5 28.5 19 32.5 16.5 36H31.5C29 32.5 27.5 28.5 27.5 24C34 22.5 41 16.5 43.5 8.5C35 7.5 27 11.5 24 17.5ZM16.5 36H31.5L32 42H16Z"
         fill="#1c2024"
@@ -43,7 +40,7 @@ function Logo({ size }: { size: number }) {
         strokeLinejoin="round"
         transform="translate(24 36) scale(.42) rotate(-12) translate(-24 -36)"
       />
-      <rect x="0" y="34.5" width="48" height="14" fill="#0090ff" clipPath="url(#logo-drop)" />
+      <path d="M10.53 34.5A14 14 0 0 0 37.47 34.5Z" fill="#0090ff" />
       <path
         d="M28.5 14.95C28.13 16.07 27 16.98 27 17.95A1.5 1.5 0 0 0 30 17.95C30 16.98 28.88 16.07 28.5 14.95Z"
         fill="#0090ff"
@@ -80,11 +77,20 @@ function Star({ symbol, on, onToggle }: { symbol: string; on: boolean; onToggle:
   );
 }
 
-function Bar({ value }: { value: number }) {
+function Meter({ value }: { value: number }) {
   return (
-    <span className="bar">
+    <span className="meter">
       <i style={{ width: value + "%" }} />
     </span>
+  );
+}
+
+function Units({ value }: { value: { text: string; unit: string } }) {
+  return (
+    <>
+      {value.text}
+      {value.unit && <u>{value.unit}</u>}
+    </>
   );
 }
 
@@ -105,7 +111,7 @@ function Chart({ level, market, candles, width, height }: { level: Level; market
   const c = candles;
   const tol = level.tolerance;
   const indexOf = new Map(c.map((k, i) => [Date.parse(k.time), i]));
-  const touches = level.touch_times.map((t) => indexOf.get(Date.parse(t)) ?? -1);
+  const touches = level.touch_points.map((t) => indexOf.get(Date.parse(t.time)) ?? -1);
   const first = Math.max(0, touches[0]);
 
   const k0 = Math.max(0, Math.min(first - 8, c.length - 70), c.length - 200);
@@ -157,7 +163,7 @@ function Chart({ level, market, candles, width, height }: { level: Level; market
       width="100%"
       style={{ display: "block" }}
       role="img"
-      aria-label={`${market.symbol} ${TF_LABEL[level.timeframe]} ${sideText(level)}`}
+      aria-label={`${market.symbol} ${TF_LABEL[level.timeframe]} chart`}
     >
       <rect
         x={startX.toFixed(1)}
@@ -182,7 +188,7 @@ function Chart({ level, market, candles, width, height }: { level: Level; market
           <circle
             key={i}
             cx={X(k).toFixed(1)}
-            cy={Y(level.touch_prices[i]).toFixed(1)}
+            cy={Y(level.touch_points[i].price).toFixed(1)}
             r="4.5"
             style={{ fill: "none", stroke: color, strokeWidth: 1.6 }}
           />
@@ -215,21 +221,28 @@ function Detail({
 }) {
   const price = formatPrice(market, level.price);
   return (
-    <div className="card det">
-      <div className="dh">
-        <b>{market.symbol}</b>
+    <>
+      <div className="ph">
+        <MarketIcon symbol={market.symbol} big />
+        <div>
+          <b className="sym">{market.symbol}</b>
+          <span className="nm">{market.name}</span>
+        </div>
         <span className="tf">{TF_LABEL[level.timeframe]}</span>
-        <span className={"pl " + sideClass(level)}>{sideText(level)}</span>
+        <span className={"sd " + sideClass(level)}>{sideText(level)}</span>
+        {level.state === "tapped" && <em className="tp">tapped</em>}
         <span className="sp" />
         <Star symbol={market.symbol} on={watched} onToggle={onToggleWatch} />
       </div>
       <div className="ch">
-        <Chart level={level} market={market} candles={candles} width={394} height={220} />
+        <Chart level={level} market={market} candles={candles} width={368} height={230} />
       </div>
       <div className="kv">
         <div>
           <small>Away</small>
-          <b>{formatAway(market, level, status)}</b>
+          <b>
+            <Units value={inUnits(market, level.price - status.last_price, "signed")} />
+          </b>
         </div>
         <div>
           <small>Touches</small>
@@ -239,11 +252,12 @@ function Detail({
           <small>Age</small>
           <b>{formatAge(level, status)}</b>
         </div>
-      </div>
-      <div className="mt">
-        <span>{market.symbol} equal within</span>
-        <em>±{formatUnits(market, level.tolerance / market.unit_size)}</em>
-        <span className="ma on">Auto</span>
+        <div>
+          <small>Equal within</small>
+          <b>
+            <Units value={inUnits(market, level.tolerance, "plusminus")} />
+          </b>
+        </div>
       </div>
       <p className="why">
         <b>Score {level.score}.</b> {reason(market, level)}
@@ -252,7 +266,7 @@ function Detail({
         {SCORE_PARTS.map(([key, label]) => (
           <div key={key}>
             <span>{label}</span>
-            <Bar value={level[key]} />
+            <Meter value={level[key]} />
             <em>{level[key]}</em>
           </div>
         ))}
@@ -265,38 +279,19 @@ function Detail({
           TradingView ↗
         </a>
       </div>
-    </div>
+    </>
   );
 }
 
-/** The auto ± each group is using, lowest to highest. Read-only: v1 has no custom ±. */
-function Tolerances({ markets, status, onDone }: { markets: Market[]; status: MarketStatus[]; onDone: () => void }) {
-  const statusOf = byKey(status, "market");
-  return (
-    <div className="pop">
-      <div className="ph">
-        <b>Equal within</b>
-      </div>
-      {GROUP_UNITS.map(([group, unit]) => {
-        const values = markets
-          .filter((m) => m.market_group === group)
-          .map((m) => Number((statusOf[m.symbol].tolerance / m.unit_size).toFixed(1)))
-          .sort((a, b) => a - b);
-        if (!values.length) return null;
-        const low = values[0];
-        const high = values[values.length - 1];
-        return (
-          <div className="pr2" key={group}>
-            <span>{group}</span>
-            <em className="au">± {low === high ? low : low + " to " + high}</em>
-            <small>{unit}</small>
-          </div>
-        );
-      })}
-      <button type="button" className="done" onClick={onDone}>
-        Done
-      </button>
-    </div>
+/** The current time, refreshed every half minute. Empty on the server, which cannot know the visitor's clock. */
+function useNow() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const id = setInterval(onChange, 30000);
+      return () => clearInterval(id);
+    },
+    () => Math.floor(Date.now() / 30000) * 30000,
+    () => null,
   );
 }
 
@@ -307,7 +302,6 @@ type View = {
   search: string;
   limit: number;
   help: boolean;
-  tolerances: boolean;
   copied: boolean;
   selectedId: string | null;
   selectedMarket: string | null;
@@ -315,16 +309,16 @@ type View = {
 
 const SIDES: [Side | "both", string][] = [
   ["both", "Both"],
-  ["high", "▲ Highs"],
-  ["low", "▼ Lows"],
+  ["high", "Highs"],
+  ["low", "Lows"],
 ];
 
 // If a filter hides the selected level, move to another level of the same market, else to the top row.
-function pick(list: Level[], view: View) {
+function pick(rows: Row[], view: View) {
   return (
-    list.find((x) => levelId(x) === view.selectedId) ??
-    list.find((x) => x.market === view.selectedMarket) ??
-    list[0]
+    rows.find((x) => levelId(x.level) === view.selectedId) ??
+    rows.find((x) => x.level.market === view.selectedMarket) ??
+    rows[0]
   );
 }
 
@@ -349,10 +343,11 @@ export default function Board({
   // Saved in the browser. Both are empty on the server, so the hint only appears once the page is live.
   const watchlist = useStoredList(WATCHLIST_KEY);
   const hintDismissed = useStored(HINT_KEY, "1") === "1";
+  const now = useNow();
 
   const visible = (view: View, watched: string[]) => {
     const search = view.search.trim().toUpperCase();
-    return levels.filter((level) => {
+    const kept = levels.filter((level) => {
       const market = marketOf[level.market];
       const inGroup =
         view.group === "All" ||
@@ -364,11 +359,16 @@ export default function Board({
         (view.side === "both" || level.side === view.side)
       );
     });
+    return mergeTimeframes(kept, marketOf);
   };
 
   const settle = (view: View, watched: string[]): View => {
-    const level = pick(visible(view, watched), view);
-    return { ...view, selectedId: level ? levelId(level) : null, selectedMarket: level ? level.market : null };
+    const row = pick(visible(view, watched), view);
+    return {
+      ...view,
+      selectedId: row ? levelId(row.level) : null,
+      selectedMarket: row ? row.level.market : null,
+    };
   };
 
   const [view, setView] = useState<View>(() =>
@@ -380,7 +380,6 @@ export default function Board({
         search: "",
         limit: ROWS_PER_PAGE,
         help: false,
-        tolerances: false,
         copied: false,
         selectedId: null,
         selectedMarket: null,
@@ -396,8 +395,8 @@ export default function Board({
     setView((v) => settle({ ...v, copied: false }, next));
   };
 
-  const list = visible(view, watchlist);
-  const selected = pick(list, view);
+  const rows = visible(view, watchlist);
+  const selected = pick(rows, view)?.level;
 
   const [candlesBy, setCandlesBy] = useState<Record<string, Candle[]>>(() =>
     levels[0] ? { [candleKey(levels[0])]: candles } : {},
@@ -407,8 +406,8 @@ export default function Board({
   const loaded = selected ? candleKey(selected) in candlesBy : true;
   useEffect(() => {
     if (!market || !timeframe || loaded) return;
-    getCandles(market, timeframe).then((rows) =>
-      setCandlesBy((all) => ({ ...all, [market + "|" + timeframe]: rows })),
+    getCandles(market, timeframe).then((got) =>
+      setCandlesBy((all) => ({ ...all, [market + "|" + timeframe]: got })),
     );
   }, [market, timeframe, loaded]);
 
@@ -423,13 +422,27 @@ export default function Board({
     setView((v) => ({ ...v, copied: true }));
   };
 
+  const fresh = status.filter((s) => !s.stale).length;
+
   return (
     <div className="ap">
-      <header className="tb">
+      <header className="top">
         <Link className="word" href="/">
-          <Logo size={28} />
+          <Logo size={22} />
           <span>BS Liquidity</span>
         </Link>
+        <nav className="groups" aria-label="Markets">
+          {GROUPS.map(([value, label]) => (
+            <button
+              type="button"
+              key={value}
+              className={view.group === value ? "on" : undefined}
+              onClick={() => change({ group: value, limit: ROWS_PER_PAGE })}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <label className="srch">
           <SearchIcon />
           <input
@@ -445,138 +458,122 @@ export default function Board({
         </a>
       </header>
 
-      <div className="ctl">
-        <div className="tabs">
-          {GROUPS.map(([value, label]) => (
+      <div className="tools">
+        <div className="seg">
+          {TIMEFRAMES.map((tf) => (
+            <button
+              type="button"
+              key={tf}
+              className={view.timeframes.includes(tf) ? "on" : undefined}
+              onClick={() => toggleTimeframe(tf)}
+            >
+              {TF_LABEL[tf]}
+            </button>
+          ))}
+        </div>
+        <div className="seg">
+          {SIDES.map(([value, label]) => (
             <button
               type="button"
               key={value}
-              className={view.group === value ? "on" : undefined}
-              onClick={() => change({ group: value, limit: ROWS_PER_PAGE })}
+              className={view.side === value ? "on" : undefined}
+              onClick={() => change({ side: value })}
             >
               {label}
             </button>
           ))}
         </div>
-        <div className="row2">
-          <div className="seg">
-            {TIMEFRAMES.map((tf) => (
-              <button
-                type="button"
-                key={tf}
-                className={view.timeframes.includes(tf) ? "on" : undefined}
-                onClick={() => toggleTimeframe(tf)}
-              >
-                {TF_LABEL[tf]}
-              </button>
-            ))}
-          </div>
-          <div className="seg">
-            {SIDES.map(([value, label]) => (
-              <button
-                type="button"
-                key={value}
-                className={view.side === value ? "on" : undefined}
-                onClick={() => change({ side: value })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="tolw">
-            <button
-              type="button"
-              className={view.tolerances ? "tolb on" : "tolb"}
-              onClick={() => change({ tolerances: !view.tolerances })}
-            >
-              ± Auto
-            </button>
-            {view.tolerances && (
-              <Tolerances markets={markets} status={status} onDone={() => change({ tolerances: false })} />
-            )}
-          </div>
-          <span className="cnt">{list.length} levels</span>
-        </div>
+        <span className="cnt">{rows.length} levels</span>
       </div>
 
-      <div className="body">
-        <div className="la">
-          <div className="card list">
-            {!hintDismissed && (
-              <div className="hint">
-                Cleanest levels first. Click one to see why.
-                <button type="button" aria-label="Dismiss" onClick={() => store(HINT_KEY, "1")}>
-                  ✕
-                </button>
-              </div>
-            )}
-            <div className="hd">
-              <span>#</span>
-              <span />
-              <span>Market</span>
-              <span>TF</span>
-              <span>Side</span>
-              <span className="rt">Level</span>
-              <span className="rt">Away</span>
-              <span>Hits</span>
-              <span>
-                Score
-                <button
-                  type="button"
-                  className="q"
-                  aria-label="What is the score"
-                  onClick={() => change({ help: !view.help })}
-                >
-                  ?
-                </button>
-              </span>
-            </div>
-            {view.help && (
-              <div className="help">
-                Higher is cleaner: the touches line up, price swung away between them, there are more of them, and the
-                timeframe is bigger.
-                <br />
-                <a href={GITHUB_URL} target="_blank" rel="noopener">
-                  Full scoring rules on GitHub ↗
-                </a>
-              </div>
-            )}
-            {list.slice(0, view.limit).map((level, i) => {
-              const market = marketOf[level.market];
-              const id = levelId(level);
-              return (
-                <div
-                  key={id}
-                  className={level === selected ? "r on" : "r"}
-                  onClick={() => change({ selectedId: id, selectedMarket: null })}
-                >
-                  <span className="rk">{i + 1}</span>
-                  <Star symbol={market.symbol} on={watchlist.includes(market.symbol)} onToggle={toggleWatch} />
-                  <b>{market.symbol}</b>
-                  <span className="tf">{TF_LABEL[level.timeframe]}</span>
-                  <span className={"pl " + sideClass(level)}>{sideText(level)}</span>
-                  <span className="n">{formatPrice(market, level.price)}</span>
-                  <span className="n d">{formatAway(market, level, statusOf[level.market])}</span>
-                  <span className="dots">
-                    {Array.from({ length: Math.min(5, level.touches) }, (_, k) => (
-                      <i key={k} />
-                    ))}
-                  </span>
-                  <span className="sc">
-                    <Bar value={level.score} />
-                    <em>{level.score}</em>
-                  </span>
-                </div>
-              );
-            })}
-            {list.length === 0 && <div className="empty">Nothing here</div>}
-            {list.length > view.limit && (
-              <button type="button" className="more" onClick={() => change({ limit: view.limit + ROWS_PER_PAGE })}>
-                Show more
+      <div className="main">
+        <section className="tbl">
+          {!hintDismissed && (
+            <div className="hint">
+              Cleanest levels first. Click one to see why.
+              <button type="button" aria-label="Dismiss" onClick={() => store(HINT_KEY, "1")}>
+                ✕
               </button>
-            )}
+            </div>
+          )}
+          <div className="hd">
+            <span>#</span>
+            <span />
+            <span />
+            <span>Market</span>
+            <span>TF</span>
+            <span>Side</span>
+            <span className="rt">Level</span>
+            <span className="rt">Away</span>
+            <span>Hits</span>
+            <span className="sch">
+              Score
+              <button
+                type="button"
+                className="q"
+                aria-label="What is the score"
+                onClick={() => change({ help: !view.help })}
+              >
+                ?
+              </button>
+              {view.help && (
+                <div className="help">
+                  Higher is cleaner: the touches line up, price swung away between them, there are more of them, and
+                  the timeframe is bigger.
+                  <br />
+                  <a href={GITHUB_URL} target="_blank" rel="noopener">
+                    Full scoring rules on GitHub ↗
+                  </a>
+                </div>
+              )}
+            </span>
           </div>
+          {rows.slice(0, view.limit).map(({ level, also }, i) => {
+            const market = marketOf[level.market];
+            const id = levelId(level);
+            return (
+              <div
+                key={id}
+                className={level === selected ? "r on" : "r"}
+                onClick={() => change({ selectedId: id, selectedMarket: null })}
+              >
+                <span className="rk">{i + 1}</span>
+                <Star symbol={market.symbol} on={watchlist.includes(market.symbol)} onToggle={toggleWatch} />
+                <MarketIcon symbol={market.symbol} />
+                <span className="mk">
+                  <b>{market.symbol}</b>
+                  {level.state === "tapped" && <em className="tp">tapped</em>}
+                </span>
+                <span className="tf">
+                  {TF_LABEL[level.timeframe]}
+                  {also.length > 0 && <i>+{also.map((tf) => TF_LABEL[tf]).join(" ")}</i>}
+                </span>
+                <span className={"sd " + sideClass(level)}>{sideText(level)}</span>
+                <span className="n">{formatPrice(market, level.price)}</span>
+                <span className="n aw">
+                  <Units value={inUnits(market, level.price - statusOf[level.market].last_price, "signed")} />
+                </span>
+                <span className="hits">
+                  {Array.from({ length: Math.min(5, level.touches) }, (_, k) => (
+                    <i key={k} />
+                  ))}
+                </span>
+                <span className="sc">
+                  <Meter value={level.score} />
+                  <em>{level.score}</em>
+                </span>
+              </div>
+            );
+          })}
+          {rows.length === 0 && <div className="empty">Nothing here</div>}
+          {rows.length > view.limit && (
+            <button type="button" className="more" onClick={() => change({ limit: view.limit + ROWS_PER_PAGE })}>
+              Show more
+            </button>
+          )}
+        </section>
 
+        <aside className="pn">
           {selected ? (
             <Detail
               level={selected}
@@ -589,10 +586,21 @@ export default function Board({
               onToggleWatch={toggleWatch}
             />
           ) : (
-            <div className="card det empty">Nothing here</div>
+            <div className="empty">Nothing here</div>
           )}
-        </div>
+        </aside>
       </div>
+
+      <footer className="status">
+        {IS_SAMPLE ? (
+          <span className="upd off">Sample data</span>
+        ) : (
+          now !== null && <span className={fresh ? "upd" : "upd off"}>{updatedText(status, now)}</span>
+        )}
+        <span className="cnt">
+          {fresh} of {status.length} markets
+        </span>
+      </footer>
     </div>
   );
 }

@@ -1,5 +1,27 @@
 # BS Liquidity: the board (main page) spec
 
+## Current look: "Desk" (chosen 2026-12-30)
+
+Edwin picked "A, Desk" out of three more professional versions, then asked for real-looking market icons. It is built in `web/app/board/`. Where this section and the older sections below disagree, this section wins.
+
+- Source of the look: `web/design/board-desk.html`. The three options side by side: `web/design/board-options.html`.
+- A dense table with the detail panel attached on the right (400px), not floating cards. White background, thin lines, 6px corners, no pills.
+- Top bar: logo, the market groups as plain tabs, search, GitHub link.
+- Filter bar: timeframes 15m, 1H, 4H, 1D, 1W, then Both / Highs / Lows, then the count.
+- Columns: rank, star, market icon, market, TF, side, level, Away, Hits, Score.
+- Side is coloured text, EQH amber and EQL blue. No arrows, no pills.
+- Units are spelled out: "+346 handles", not "+346h".
+- The same level found on two timeframes is one row: "4H +1D".
+- Tapped levels stay on the board with a small "tapped" tag.
+- The ± is the fourth figure in the panel ("Equal within"). The "± Auto" button and its box are gone.
+- A status bar along the bottom: "Updated X min ago" and how many markets are fresh. It reads "Sample data" until the board reads Supabase.
+- Market icons, hand-drawn in `MarketIcon.tsx`: two round flags for a currency pair (first currency in front), gold and silver bars, an oil drop, a gas flame, coin logos for crypto, coloured number badges for indices.
+- 20 rows, then "Show more" adds 20.
+
+Designed but not built: "Get emails" (sign in with Google or an email link, pick markets, one email a day with the cleanest levels). The flow is in `web/design/board-desk.html`.
+
+The sections below describe the first board, saved 2026-11-10.
+
 Saved 2026-11-10, exported 2026-12-28. Edwin said this is "fine for now" and asked for the page to be remembered exactly. The mockup runs on simulated data.
 
 When Edwin says "main page", "home page" or "the board", he means this page.

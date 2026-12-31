@@ -1,20 +1,24 @@
-// Temporary. The simulated markets from design/board.html, returned in the shape
-// of the Supabase tables, so the board shows the same rows as the approved screenshot.
-import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "./data";
+// Temporary. Simulated markets, returned in the shape of the Supabase tables, so the
+// board can be built and looked at before it reads real levels. The level rules here
+// follow PLAN.md as of 2026-12-30, but the script in job/ is the real thing.
+import type { Candle, Level, LevelState, Market, MarketStatus, Side, Timeframe } from "./data";
+
+export const IS_SAMPLE = true;
 
 type Bar = { t: number; o: number; h: number; l: number; c: number };
 type Series = { c: Bar[]; atr: number[] };
 type Group = { t: number[]; p: number[]; max: number; min: number };
-type Found = { touches: number[]; tp: number[]; price: number; spread: number; rej: number };
+type Found = { touches: number[]; tp: number[]; price: number; spread: number; rej: number; state: LevelState };
 
 const TFS: { id: Timeframe; sec: number; keep: number; weight: number }[] = [
   { id: "15m", sec: 900, keep: 240, weight: 40 },
   { id: "1h", sec: 3600, keep: 240, weight: 60 },
   { id: "4h", sec: 14400, keep: 240, weight: 80 },
   { id: "1d", sec: 86400, keep: 150, weight: 100 },
+  { id: "1w", sec: 604800, keep: 200, weight: 100 },
 ];
 
-// symbol, name, group, price, volatility, unit size, decimals, price step, TradingView symbol, unit
+// symbol, name, group, price, daily move, unit size, decimals, price step, TradingView symbol, unit
 const INS: [string, string, string, number, number, number, number, number, string, string][] = [
   ["EURUSD", "Euro / US Dollar", "Forex", 1.0842, 0.005, 0.0001, 5, 0, "OANDA:EURUSD", "pips"],
   ["GBPUSD", "British Pound / US Dollar", "Forex", 1.2965, 0.0055, 0.0001, 5, 0, "OANDA:GBPUSD", "pips"],
@@ -34,7 +38,7 @@ const INS: [string, string, string, number, number, number, number, number, stri
   ["YM", "Dow Jones", "Indices", 42410, 0.008, 1, 0, 1, "CBOT_MINI:YM1!", "handles"],
   ["RTY", "Russell 2000", "Indices", 2230, 0.013, 1, 1, 0.1, "CME_MINI:RTY1!", "handles"],
   ["FDAX", "DAX", "Indices", 19480, 0.01, 1, 1, 0.5, "EUREX:FDAX1!", "handles"],
-  ["GC", "Gold", "Commodities", 2738.5, 0.009, 1, 1, 0.1, "COMEX:GC1!", "handles"],
+  ["GC", "Gold", "Commodities", 2738.5, 0.009, 1, 1, 0.1, "COMEX:GC1!", "ticks"],
   ["SI", "Silver", "Commodities", 33.6, 0.016, 0.1, 2, 0.005, "COMEX:SI1!", "ticks"],
   ["CL", "Crude Oil", "Commodities", 71.4, 0.02, 0.1, 2, 0.01, "NYMEX:CL1!", "ticks"],
   ["NG", "Natural Gas", "Commodities", 2.84, 0.03, 0.01, 3, 0.001, "NYMEX:NG1!", "ticks"],
@@ -44,7 +48,7 @@ const INS: [string, string, string, number, number, number, number, number, stri
 ];
 
 // The moment the sample pretends is "now", in seconds.
-const NOW = Math.floor(Date.UTC(2026, 9, 27, 18, 30) / 1000 / 900) * 900;
+const NOW = Math.floor(Date.UTC(2026, 11, 30, 18, 30) / 1000 / 900) * 900;
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
@@ -91,15 +95,13 @@ function atrOf(c: Bar[], len = 14) {
 function gen(px: number, vol: number, seed: number) {
   const g = rng(seed);
   const sig = vol / Math.sqrt(96);
-  const SUB = 4;
-  const TH = 0.004;
   const n = 150 * 96 + 64;
   const bars: Bar[] = [];
   let y = 0;
   for (let k = 0; k < n; k++) {
     const pts = [y];
-    for (let s = 0; s < SUB; s++) {
-      y = y * (1 - TH / SUB) + (sig / 2) * g();
+    for (let s = 0; s < 4; s++) {
+      y = y * (1 - 0.004 / 4) + (sig / 2) * g();
       pts.push(y);
     }
     const wk = sig * 0.18;
@@ -111,23 +113,54 @@ function gen(px: number, vol: number, seed: number) {
   const b15 = bars.map((b) => ({ t: b.t, o: toPx(b.o), h: toPx(b.h), l: toPx(b.l), c: toPx(b.c) }));
   const series = {} as Record<Timeframe, Series>;
   for (const tf of TFS) {
+    if (tf.id === "1w") continue;
     const c = aggregate(b15, tf.sec).slice(-tf.keep);
     series[tf.id] = { c, atr: atrOf(c) };
   }
+
+  // Weekly gets its own slower walk, about four years long, ending on the same price.
+  const gw = rng(seed + 31);
+  const days = 1000;
+  const daily: Omit<Bar, "t">[] = [];
+  let z = 0;
+  for (let k = 0; k < days; k++) {
+    const pts = [z];
+    for (let s = 0; s < 8; s++) {
+      z = z * (1 - 0.03 / 8) + (vol / Math.sqrt(8)) * gw();
+      pts.push(z);
+    }
+    const h = Math.max(...pts) + Math.abs(gw()) * vol * 0.15;
+    const l = Math.min(...pts) - Math.abs(gw()) * vol * 0.15;
+    daily.push({ o: pts[0], h, l, c: z });
+  }
+  const wPx = (v: number) => px * Math.exp(v - z);
+  const lastWeek = Math.floor(NOW / 604800) * 604800;
+  const weeks: Bar[] = [];
+  for (let k = 0; k < days; k += 5) {
+    const d = daily.slice(k, k + 5);
+    weeks.push({
+      t: lastWeek - (days / 5 - 1 - k / 5) * 604800,
+      o: wPx(d[0].o),
+      h: wPx(Math.max(...d.map((x) => x.h))),
+      l: wPx(Math.min(...d.map((x) => x.l))),
+      c: wPx(d[4].c),
+    });
+  }
+  series["1w"] = { c: weeks, atr: atrOf(weeks) };
   return series;
 }
 
-function groupHighs(c: Bar[], atr: number[], tolAbs: number) {
-  const L = 3;
-  const R = 3;
-  const GAP = 3;
+/** Equal highs. Lows reuse this on candles flipped upside down. */
+function findLevels(c: Bar[], atr: number[], tolAbs: number) {
+  const N = 2;
+  const GAP = 4;
   const last = c.length - 2;
   const groups: Group[] = [];
-  for (let i = L; i <= last - R; i++) {
+  for (let i = N; i <= last - N; i++) {
     const h = c[i].h;
     let ok = true;
-    for (let k = i - L; k < i && ok; k++) if (!(h > c[k].h)) ok = false;
-    for (let k = i + 1; k <= i + R && ok; k++) if (!(h >= c[k].h)) ok = false;
+    for (let k = i - N; k < i && ok; k++) if (!(h > c[k].h)) ok = false;
+    for (let k = i + 1; k <= i + N && ok; k++) if (!(h >= c[k].h)) ok = false;
     if (!ok) continue;
     let best: Group | null = null;
     for (const g of groups) {
@@ -145,24 +178,33 @@ function groupHighs(c: Bar[], atr: number[], tolAbs: number) {
       best.min = Math.min(best.min, h);
     } else groups.push({ t: [i], p: [h], max: h, min: h });
   }
+
   const out: Found[] = [];
   for (const g of groups) {
     if (g.t.length < 2) continue;
     const lt = g.t[g.t.length - 1];
-    let taken = false;
-    for (let j = lt + 1; j < c.length; j++)
+    // Swept and broken levels come off the board. Tapped ones stay.
+    let state: LevelState = "untouched";
+    let away = false;
+    let gone = false;
+    for (let j = lt + 1; j < c.length; j++) {
       if (c[j].h > g.max) {
-        taken = true;
+        gone = true;
         break;
       }
-    if (taken) continue;
+      if (state === "untouched") {
+        if (c[j].h < g.max - tolAbs) away = true;
+        else if (away) state = "tapped";
+      }
+    }
+    if (gone) continue;
     let rej = 0;
     for (let q = 1; q < g.t.length; q++) {
       let mn = Infinity;
       for (let k = g.t[q - 1] + 1; k < g.t[q]; k++) mn = Math.min(mn, c[k].l);
       rej += (g.max - mn) / atr[g.t[q]];
     }
-    out.push({ touches: g.t, tp: g.p, price: g.max, spread: g.max - g.min, rej: rej / (g.t.length - 1) });
+    out.push({ touches: g.t, tp: g.p, price: g.max, spread: g.max - g.min, rej: rej / (g.t.length - 1), state });
   }
   return out;
 }
@@ -177,11 +219,8 @@ function score(n: number, spread: number, tolAbs: number, weight: number, rej: n
   return { touch, tight, swings, total };
 }
 
-// 0.4 x the 1H ATR, in the market's unit.
-function autoTol(atr1h: number, unitSize: number) {
-  const u = (0.4 * atr1h) / unitSize;
-  return u >= 20 ? Math.round(u / 5) * 5 : u >= 5 ? Math.round(u) : Math.max(1, Math.round(u * 2) / 2);
-}
+const tidy = (u: number) =>
+  u >= 20 ? Math.round(u / 5) * 5 : u >= 5 ? Math.round(u) : Math.max(1, Math.round(u * 2) / 2);
 
 type Tables = {
   markets: Market[];
@@ -195,25 +234,14 @@ function build(): Tables {
   INS.forEach(([symbol, name, group, px, vol, unitSize, decimals, step, tv, unit], i) => {
     const series = gen(px, vol, 9173 + i * 7919);
     const h1 = series["1h"];
-    const atr1h = h1.atr[h1.atr.length - 1];
-    const tolAbs = autoTol(atr1h, unitSize) * unitSize;
-    const lastBar = h1.c[h1.c.length - 1];
+    // Real prices sit on the market's price step. The simulated ones are snapped to it here.
+    const snap = (v: number) => (step ? Math.round(v / step) * step : v);
 
-    tables.markets.push({
-      symbol,
-      name,
-      market_group: group,
-      tradingview_symbol: tv,
-      unit,
-      decimals,
-      unit_size: unitSize,
-      price_step: step,
-    });
+    tables.markets.push({ symbol, name, market_group: group, tradingview_symbol: tv, unit, decimals, unit_size: unitSize });
     tables.status.push({
       market: symbol,
-      last_price: lastBar.c,
-      atr_1h: atr1h,
-      tolerance: tolAbs,
+      last_price: snap(h1.c[h1.c.length - 1].c),
+      atr_1h: h1.atr[h1.atr.length - 1],
       last_good_update: iso(NOW),
       stale: false,
     });
@@ -225,11 +253,12 @@ function build(): Tables {
         c.map((b) => ({ time: iso(b.t), open: b.o, high: b.h, low: b.l, close: b.c })),
       );
 
-      // Lows are found by flipping the candles upside down and looking for highs.
+      // The ± is 0.2 x the ATR of the level's own timeframe, in tidy units.
+      const tolAbs = tidy((0.2 * atr[atr.length - 1]) / unitSize) * unitSize;
       const flipped = c.map((k) => ({ t: k.t, o: -k.o, h: -k.l, l: -k.h, c: -k.c }));
       const found: [Side, Found][] = [
-        ...groupHighs(c, atr, tolAbs).map((x): [Side, Found] => ["high", x]),
-        ...groupHighs(flipped, atr, tolAbs).map((x): [Side, Found] => [
+        ...findLevels(c, atr, tolAbs).map((x): [Side, Found] => ["high", x]),
+        ...findLevels(flipped, atr, tolAbs).map((x): [Side, Found] => [
           "low",
           { ...x, price: -x.price, tp: x.tp.map((v) => -v) },
         ]),
@@ -241,20 +270,19 @@ function build(): Tables {
           market: symbol,
           timeframe: tf.id,
           side,
-          price: x.price,
-          touches: n,
           first_touch: iso(c[x.touches[0]].t),
           last_touch: iso(c[x.touches[n - 1]].t),
-          state: "untouched",
+          price: snap(x.price),
+          touches: n,
+          touch_points: x.touches.map((k, j) => ({ time: iso(c[k].t), price: x.tp[j] })),
+          spread: x.spread,
+          tolerance: tolAbs,
+          state: x.state,
           score: s.total,
           score_touches: s.touch,
           score_tightness: s.tight,
           score_timeframe: tf.weight,
           score_rejection: s.swings,
-          tolerance: tolAbs,
-          touch_times: x.touches.map((k) => iso(c[k].t)),
-          touch_prices: x.tp,
-          spread: x.spread,
         });
       }
     }
