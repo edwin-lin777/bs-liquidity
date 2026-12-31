@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { getEmailMarkets, watchAccount } from "@/lib/account";
+import type { Account } from "@/lib/account";
 import { IS_SAMPLE, getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
+import Emails, { EMAILS_PENDING_KEY } from "./Emails";
+import type { EmailStep } from "./Emails";
 import MarketIcon from "./MarketIcon";
 import {
   GROUPS,
@@ -23,7 +27,7 @@ import {
   updatedText,
 } from "./helpers";
 import type { Row } from "./helpers";
-import { HINT_KEY, WATCHLIST_KEY, store, useStored, useStoredList } from "./stored";
+import { HINT_KEY, WATCHLIST_KEY, read, store, useStored, useStoredList } from "./stored";
 
 const GITHUB_URL = "https://github.com/edwin-lin777/bs-liquidity";
 const ROWS_PER_PAGE = 20;
@@ -114,7 +118,8 @@ function Chart({ level, market, candles, width, height }: { level: Level; market
   const touches = level.touch_points.map((t) => indexOf.get(Date.parse(t.time)) ?? -1);
   const first = Math.max(0, touches[0]);
 
-  const k0 = Math.max(0, Math.min(first - 8, c.length - 70), c.length - 200);
+  // Start a little before the first touch, however old it is, and show at least 70 candles.
+  const k0 = Math.max(0, Math.min(first - 8, c.length - 70));
   const n = c.length - k0;
   const tagSpace = 78;
   const plotWidth = width - tagSpace;
@@ -406,10 +411,49 @@ export default function Board({
   const loaded = selected ? candleKey(selected) in candlesBy : true;
   useEffect(() => {
     if (!market || !timeframe || loaded) return;
-    getCandles(market, timeframe).then((got) =>
-      setCandlesBy((all) => ({ ...all, [market + "|" + timeframe]: got })),
-    );
+    // A failed read leaves the chart empty, the same as while it loads.
+    getCandles(market, timeframe)
+      .catch(() => [] as Candle[])
+      .then((got) => setCandlesBy((all) => ({ ...all, [market + "|" + timeframe]: got })));
   }, [market, timeframe, loaded]);
+
+  const [account, setAccount] = useState<Account | null>(null);
+  /** The markets picked for the daily email. Empty means no email. */
+  const [picks, setPicks] = useState<string[]>([]);
+  const [emails, setEmails] = useState<EmailStep | null>(null);
+  const emailsButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(
+    () =>
+      watchAccount((next) => {
+        setAccount(next);
+        // The link in the daily email ends in ?emails, which opens the dialog.
+        const asked = new URLSearchParams(window.location.search).has("emails");
+        if (asked) window.history.replaceState(null, "", window.location.pathname);
+        if (!next) {
+          setPicks([]);
+          if (asked) setEmails("sign");
+          return;
+        }
+        const pending = read(EMAILS_PENDING_KEY) === "1";
+        if (pending) store(EMAILS_PENDING_KEY, "");
+        // Supabase must not be asked anything from inside this report, so the read waits a moment.
+        setTimeout(() => {
+          getEmailMarkets()
+            .then(setPicks)
+            .catch(() => {})
+            .then(() => {
+              if (asked || pending) setEmails("markets");
+            });
+        }, 0);
+      }),
+    [],
+  );
+
+  const closeEmails = () => {
+    setEmails(null);
+    emailsButton.current?.focus();
+  };
 
   const toggleTimeframe = (tf: Timeframe) => {
     const on = view.timeframes.includes(tf);
@@ -453,6 +497,14 @@ export default function Board({
             onChange={(e) => change({ search: e.target.value, limit: ROWS_PER_PAGE })}
           />
         </label>
+        <button
+          type="button"
+          ref={emailsButton}
+          className={picks.length ? "eml on" : "eml"}
+          onClick={() => setEmails(account || picks.length ? "markets" : "sign")}
+        >
+          {picks.length ? `Emails on · ${picks.length}` : "Get emails"}
+        </button>
         <a className="gh" href={GITHUB_URL} target="_blank" rel="noopener">
           GitHub ↗
         </a>
@@ -601,6 +653,23 @@ export default function Board({
           {fresh} of {status.length} markets
         </span>
       </footer>
+
+      {emails && (
+        <Emails
+          key={emails}
+          start={emails}
+          logo={<Logo size={22} />}
+          markets={markets}
+          levels={levels}
+          status={status}
+          starred={watchlist}
+          saved={picks}
+          account={account}
+          sample={IS_SAMPLE}
+          onSaved={setPicks}
+          onClose={closeEmails}
+        />
+      )}
     </div>
   );
 }

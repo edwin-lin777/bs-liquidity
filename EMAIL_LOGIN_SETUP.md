@@ -1,0 +1,163 @@
+# Setting up real data, Google login and the daily email
+
+The code is built. These are the steps only Edwin can do, because they need his accounts. Do them in this order. Each one works on its own, so stopping after any step is fine.
+
+| # | Step | Where | Time |
+|---|---|---|---|
+| 1 | Give the board its key | Supabase, then one file | 2 min |
+| 2 | Make the users and email tables | Supabase | 2 min |
+| 3 | Turn on Google login | Google Cloud, Supabase, then one file | 15 min |
+| 4 | Tell Supabase where the site lives | Supabase | 2 min |
+| 5 | Get a Resend key and send a test email | Resend, then one file | 10 min |
+| 6 | Send from your own domain | Resend, your domain's DNS | 15 min plus waiting |
+| 7 | Let "Email me a link" reach everyone | Supabase | 5 min |
+| 8 | Give GitHub and Vercel the same values | GitHub, Vercel | 5 min |
+
+## 1. Give the board its key
+
+1. Supabase dashboard, your project, **Project Settings**, **API Keys**.
+2. Copy the **Publishable key**. It starts with `sb_publishable_`. It is safe in a browser. Do not copy the secret key.
+3. Open `web/.env.local` and paste it after `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=`. The URL line above it is already filled in.
+4. Stop and start the dev server. The bottom left of the board changes from "Sample data" to "Updated ... ago".
+
+## 2. Make the users and email tables
+
+1. Supabase, **SQL Editor**, new query.
+2. Paste all of `supabase/migrations/005_users_and_emails.sql` and press **Run**.
+
+It makes three tables:
+
+| Table | One row is |
+|---|---|
+| `users` | One person who signed in: their email, when they joined, their plan. It fills itself in |
+| `email_markets` | One market one user picked for the daily email |
+| `emails` | One daily email, waiting or sent |
+
+After this, **Table Editor**, `users` shows everyone who has signed in.
+
+## 3. Turn on Google login
+
+The board uses Google's own button. It opens Google's popup on top of the board, so people never see a Supabase address.
+
+In Supabase first, to get one address:
+
+1. **Authentication**, **Sign In / Providers**, **Google**. Leave this page open.
+2. Copy the **Callback URL** shown there. It ends in `/auth/v1/callback`.
+
+Then in Google Cloud:
+
+1. Go to `https://console.cloud.google.com/auth/clients/create`. Make a project if it asks.
+2. If it asks for a consent screen first: app name "BS Liquidity", your email, audience **External**. The app name is what people see in the popup.
+3. Application type: **Web application**.
+4. **Authorized JavaScript origins**: add `http://localhost:3000` and `http://localhost`. Add the real site address once it is live. The button only works on addresses listed here.
+5. **Authorized redirect URIs**: paste the Callback URL from Supabase.
+6. Press **Create**. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) and the **Client Secret**.
+7. Under **Data Access (Scopes)** make sure `openid`, `userinfo.email` and `userinfo.profile` are on. The last two are on by default.
+
+Back in Supabase, on the Google page: switch it on, paste the Client ID and the Client Secret, press **Save**.
+
+Last, the board needs the Client ID too:
+
+1. Open `web/.env.local` and paste the Client ID after `NEXT_PUBLIC_GOOGLE_CLIENT_ID=`. It is safe in a browser. The Client Secret goes nowhere in the repo.
+2. Stop and start the dev server.
+
+If that line is left empty, the board falls back to the older way, which sends people to a Google page that shows the Supabase address.
+
+## 4. Tell Supabase where the site lives
+
+Supabase, **Authentication**, **URL Configuration**.
+
+| Field | Value now | Value once the site is live |
+|---|---|---|
+| Site URL | `http://localhost:3000` | your site's address |
+| Redirect URLs | add `http://localhost:3000/**` | also add `https://your-site/**` |
+
+This matters for the link in "Email me a link", which must lead back to the board. Google's button does not use it.
+
+## 5. Get a Resend key and send a test email
+
+1. Sign up at `resend.com` with the BS Liquidity email.
+2. **API Keys**, **Create API Key**. Copy it. It starts with `re_`.
+3. Open `.env` at the top of the repo and paste it after `RESEND_API_KEY=`.
+4. On the board, press **Get emails**, sign in with Google using the same address as your Resend account, and pick a few markets.
+5. Run this from the repo folder:
+
+```powershell
+py -3.12 job/emails.py
+```
+
+It prints something like `2026-12-31: 1 users with picks, 1 sent, 0 failed`. Until step 6 is done, Resend only delivers to your own Resend address.
+
+## 6. Send from your own domain
+
+The domain is `bs-liquidity.com` and its DNS is at Cloudflare.
+
+In Resend:
+
+1. **Domains**, **Add Domain**.
+2. Name: `mail.bs-liquidity.com`. Resend suggests a part of the domain like this, so a spam complaint about an email never hurts the main site. Pick the region nearest your users.
+3. Resend shows a short list of DNS records. Leave that page open.
+
+If Resend offers to set the records up in Cloudflare for you, that works too and skips the next part.
+
+In Cloudflare, at `dash.cloudflare.com`: pick `bs-liquidity.com`, then **DNS**, **Records**. For each record Resend lists, press **Add record** and copy it across:
+
+| Resend shows | Cloudflare field |
+|---|---|
+| Type (MX or TXT) | **Type** |
+| Name, for example `send.mail` | **Name**. Paste it as Resend shows it. Cloudflare adds `.bs-liquidity.com` itself |
+| Value or Content | **Mail server** for MX, **Content** for TXT |
+| Priority, MX only | **Priority** |
+| TTL | Leave on **Auto** |
+
+Expect about three: one MX and two TXT. The long TXT one is a signature key. Copy it with the copy button, never by hand.
+
+Back in Resend, press **Verify**. It usually takes a few minutes and can take a few hours.
+
+Then in `.env`, change `EMAIL_FROM` to `BS Liquidity <levels@mail.bs-liquidity.com>`.
+
+## 7. Let "Email me a link" reach everyone
+
+Until this is done, Supabase's own sender only emails members of your Supabase team, and only a couple an hour. Google login is not affected.
+
+Supabase, **Authentication**, **Email** (under Notifications), **SMTP Settings**:
+
+| Field | Value |
+|---|---|
+| Sender email | an address on your verified domain |
+| Sender name | BS Liquidity |
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | your Resend API key |
+
+## 8. Give GitHub and Vercel the same values
+
+GitHub, the repo, **Settings**, **Secrets and variables**, **Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `RESEND_API_KEY` | the Resend key |
+| Variable | `EMAIL_FROM` | the same as in `.env` |
+| Variable | `SITE_URL` | `https://bs-liquidity.com`, no slash at the end |
+
+The daily email runs from `.github/workflows/emails.yml` at 06:00 UTC. Until the three values above are set, that run fails with "Not set: ...". That is on purpose, so a missing key is never silent.
+
+Vercel, the project, **Settings**, **Environment Variables**:
+
+| Name | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | the same as in `web/.env.local` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the same as in `web/.env.local` |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | the same as in `web/.env.local` |
+
+If the two Supabase values are missing on Vercel, the live site shows made-up levels and says "Sample data".
+
+Checked 2026-12-31: `bs-liquidity.com` does not show this repo yet. It shows another Vercel project titled "Finance Dashboard", and `/board` there is a 404. Before the live site works, the domain has to be moved to the Vercel project that builds this repo, with Root Directory `web`.
+
+Once it does, add `https://bs-liquidity.com` in two more places, or Google sign-in will not work on the live site:
+
+| Where | Field |
+|---|---|
+| Google Cloud, **Clients**, your client | **Authorized JavaScript origins** |
+| Supabase, **Authentication**, **URL Configuration** | **Site URL**, and `https://bs-liquidity.com/**` under **Redirect URLs** |

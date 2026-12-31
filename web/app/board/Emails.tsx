@@ -1,0 +1,313 @@
+"use client";
+
+// The "Get emails" dialog: sign in, pick markets, done. Source: design/board-desk.html.
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { getEmailMarkets, saveEmailMarkets, sendSignInLink, signInWithGoogle, signInWithGoogleToken, signOut } from "@/lib/account";
+import type { Account } from "@/lib/account";
+import type { Level, Market, MarketStatus } from "@/lib/data";
+import GoogleButton, { HAS_GOOGLE_BUTTON } from "./GoogleButton";
+import MarketIcon from "./MarketIcon";
+import { GROUPS, TF_LABEL, byKey, formatPrice, inUnits, levelId, mergeTimeframes, sideClass, sideText } from "./helpers";
+import { store } from "./stored";
+
+/** Set before leaving for Google, so the dialog reopens on the markets step once the visitor is back. */
+export const EMAILS_PENDING_KEY = "bs-liquidity.emails-pending";
+
+// The same number the real email shows, LEVELS_PER_MARKET in job/emails.py.
+const LEVELS_PER_MARKET = 2;
+
+export type EmailStep = "sign" | "markets" | "done";
+
+const WIDTH: Record<EmailStep, string> = { sign: "440px", markets: "760px", done: "620px" };
+
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+const count = (n: number) => `${n} ${n === 1 ? "market" : "markets"}`;
+const said = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong. Try again.");
+
+export default function Emails({
+  start,
+  logo,
+  markets,
+  levels,
+  status,
+  starred,
+  saved,
+  account,
+  sample,
+  onSaved,
+  onClose,
+}: {
+  start: EmailStep;
+  logo: ReactNode;
+  markets: Market[];
+  /** Already ranked, best first. */
+  levels: Level[];
+  status: MarketStatus[];
+  starred: string[];
+  /** The picks already saved, if any. */
+  saved: string[];
+  account: Account | null;
+  /** True while the board runs on made-up data. Then nothing here signs in or saves. */
+  sample: boolean;
+  onSaved: (picks: string[]) => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState(start);
+  const [picked, setPicked] = useState(() => (saved.length ? saved : starred));
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Move focus into the dialog when a step opens, but not on every tick of a market.
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>(".gbtn, .chip, .pri")?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const go = (next: EmailStep) => {
+    setNote("");
+    setStep(next);
+  };
+
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setNote("");
+    try {
+      await work();
+    } catch (error) {
+      setNote(said(error));
+    }
+    setBusy(false);
+  };
+
+  const withGoogle = () => {
+    if (sample) return go("markets");
+    store(EMAILS_PENDING_KEY, "1");
+    attempt(signInWithGoogle);
+  };
+
+  const withGoogleToken = (token: string, nonce: string) =>
+    attempt(async () => {
+      await signInWithGoogleToken(token, nonce);
+      const before = await getEmailMarkets();
+      if (before.length) setPicked(before);
+      go("markets");
+    });
+
+  const withLink = () => {
+    if (sample) return go("markets");
+    const address = email.trim();
+    if (!address.includes("@")) return setNote("Enter your email address.");
+    store(EMAILS_PENDING_KEY, "1");
+    attempt(async () => {
+      await sendSignInLink(address);
+      setNote("Check your inbox for the sign-in link.");
+    });
+  };
+
+  const save = () =>
+    attempt(async () => {
+      if (!sample) await saveEmailMarkets(picked);
+      onSaved(picked);
+      go("done");
+    });
+
+  const toggle = (symbols: string[], on: boolean) =>
+    setPicked((now) => (on ? [...now, ...symbols.filter((s) => !now.includes(s))] : now.filter((s) => !symbols.includes(s))));
+
+  const groups = GROUPS.map(([value]) => value).filter((group) => markets.some((m) => m.market_group === group));
+  const pickedMarkets = markets.filter((m) => picked.includes(m.symbol));
+  const statusOf = byKey(status, "market");
+  const marketOf = byKey(markets, "symbol");
+  // The same price on two timeframes counts once, as in the table and in the real email.
+  const rows = pickedMarkets.flatMap((m) =>
+    mergeTimeframes(levels.filter((level) => level.market === m.symbol), marketOf)
+      .slice(0, LEVELS_PER_MARKET)
+      .map((row) => row.level),
+  );
+  const names = pickedMarkets.map((m) => m.symbol);
+
+  return (
+    <div
+      className="veil"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="ob" ref={box} role="dialog" aria-modal="true" aria-label="Get emails" style={{ "--w": WIDTH[step] } as CSSProperties}>
+        {step === "sign" && (
+          <>
+            <span className="word">
+              {logo}
+              <span>BS Liquidity</span>
+            </span>
+            <div>
+              <h2>Sign in</h2>
+              <p>For the daily email. The board needs no account.</p>
+            </div>
+            {HAS_GOOGLE_BUTTON && !sample ? (
+              <GoogleButton width={384} onToken={withGoogleToken} onError={(error) => setNote(said(error))} />
+            ) : (
+              <button type="button" className="gbtn" aria-disabled={busy} onClick={withGoogle}>
+                <GoogleLogo />
+                Continue with Google
+              </button>
+            )}
+            <div className="or">or</div>
+            <form
+              className="mail"
+              onSubmit={(e) => {
+                e.preventDefault();
+                withLink();
+              }}
+            >
+              <input type="email" placeholder="you@example.com" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <button type="submit" className="pri" aria-disabled={busy}>
+                Email me a link
+              </button>
+            </form>
+            <button type="button" className="skip" onClick={onClose}>
+              Not now
+            </button>
+          </>
+        )}
+
+        {step === "markets" && (
+          <>
+            <div>
+              <h2>Which markets?</h2>
+              <p>One email a day with the cleanest levels on these. Your starred markets are ticked.</p>
+            </div>
+            {groups.map((group) => {
+              const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
+              const all = list.every((symbol) => picked.includes(symbol));
+              return (
+                <div className="grp" key={group}>
+                  <div className="gname">
+                    <span>{group}</span>
+                    <button type="button" onClick={() => toggle(list, !all)}>
+                      {all ? "None" : "All"}
+                    </button>
+                  </div>
+                  <div className="chips">
+                    {markets
+                      .filter((m) => m.market_group === group)
+                      .map((m) => (
+                        <button
+                          type="button"
+                          className="chip"
+                          key={m.symbol}
+                          aria-pressed={picked.includes(m.symbol)}
+                          onClick={() => toggle([m.symbol], !picked.includes(m.symbol))}
+                        >
+                          <MarketIcon symbol={m.symbol} />
+                          {m.symbol}
+                          {!m.name.includes(" / ") && <small>{m.name}</small>}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
+            {account && (
+              <p className="who">
+                Signed in as {account.email}.
+                <button type="button" className="skip" onClick={() => attempt(signOut).then(onClose)}>
+                  Sign out
+                </button>
+              </p>
+            )}
+            <div className="foot">
+              <span className="cntm">{count(picked.length)}</span>
+              <button type="button" className="skip" onClick={onClose}>
+                Skip
+              </button>
+              <button type="button" className="pri" aria-disabled={busy} onClick={save}>
+                {picked.length || !saved.length ? "Start emails" : "Stop emails"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {step === "done" && (
+          <>
+            {picked.length ? (
+              <>
+                <div>
+                  <h2>Daily email is on</h2>
+                  <p>{count(picked.length)}. It will look like this.</p>
+                </div>
+                <div className="mail-preview">
+                  <div className="mhead">
+                    <small>BS Liquidity</small>
+                    <b>
+                      Cleanest levels today: {names.slice(0, 4).join(", ")}
+                      {names.length > 4 && ` and ${names.length - 4} more`}
+                    </b>
+                  </div>
+                  {rows.map((level) => {
+                    const market = marketOf[level.market];
+                    const away = inUnits(market, level.price - statusOf[level.market].last_price, "signed");
+                    return (
+                      <div className="mrow" key={levelId(level)}>
+                        <MarketIcon symbol={market.symbol} />
+                        <b>{market.symbol}</b>
+                        <span className="tf">{TF_LABEL[level.timeframe]}</span>
+                        <span className={sideClass(level)}>{sideText(level)}</span>
+                        <span className="n">{formatPrice(market, level.price)}</span>
+                        <span className="n aw">
+                          {away.text}
+                          {away.unit && <u>{away.unit}</u>}
+                        </span>
+                        <em>{level.score}</em>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div>
+                <h2>No markets picked</h2>
+                <p>Emails are off.</p>
+              </div>
+            )}
+            <div className="foot">
+              <span className="cntm" />
+              <button type="button" className="skip" onClick={() => go("markets")}>
+                {picked.length ? "Change markets" : "Pick markets"}
+              </button>
+              <button type="button" className="pri" onClick={onClose}>
+                Done
+              </button>
+            </div>
+          </>
+        )}
+
+        {(note || sample) && (
+          <p className="note" role="status">
+            {note || "Preview only. Nothing is saved until the board is joined to Supabase."}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

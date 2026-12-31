@@ -1,9 +1,7 @@
-// Temporary. Simulated markets, returned in the shape of the Supabase tables, so the
-// board can be built and looked at before it reads real levels. The level rules here
-// follow PLAN.md as of 2026-12-30, but the script in job/ is the real thing.
+// Simulated markets, returned in the shape of the Supabase tables. The board falls back
+// to these when the Supabase values are not set. The level rules here are close to the
+// script in job/, not the same: the script is the real thing.
 import type { Candle, Level, LevelState, Market, MarketStatus, Side, Timeframe } from "./data";
-
-export const IS_SAMPLE = true;
 
 type Bar = { t: number; o: number; h: number; l: number; c: number };
 type Series = { c: Bar[]; atr: number[] };
@@ -11,10 +9,10 @@ type Group = { t: number[]; p: number[]; max: number; min: number };
 type Found = { touches: number[]; tp: number[]; price: number; spread: number; rej: number; state: LevelState };
 
 const TFS: { id: Timeframe; sec: number; keep: number; weight: number }[] = [
-  { id: "15m", sec: 900, keep: 240, weight: 40 },
-  { id: "1h", sec: 3600, keep: 240, weight: 60 },
-  { id: "4h", sec: 14400, keep: 240, weight: 80 },
-  { id: "1d", sec: 86400, keep: 150, weight: 100 },
+  { id: "15m", sec: 900, keep: 240, weight: 20 },
+  { id: "1h", sec: 3600, keep: 240, weight: 40 },
+  { id: "4h", sec: 14400, keep: 240, weight: 60 },
+  { id: "1d", sec: 86400, keep: 150, weight: 80 },
   { id: "1w", sec: 604800, keep: 200, weight: 100 },
 ];
 
@@ -215,7 +213,7 @@ function score(n: number, spread: number, tolAbs: number, weight: number, rej: n
   const touch = n >= 5 ? 100 : TOUCH_PTS[n];
   const tight = Math.round(100 * Math.max(0, 1 - spread / tolAbs));
   const swings = Math.round(100 * Math.min(1, rej / 2.5));
-  const total = Math.round(touch * 0.35 + tight * 0.25 + weight * 0.2 + swings * 0.2);
+  const total = Math.round(touch * 0.3 + tight * 0.15 + weight * 0.2 + swings * 0.35);
   return { touch, tight, swings, total };
 }
 

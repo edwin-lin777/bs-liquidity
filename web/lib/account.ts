@@ -1,0 +1,64 @@
+// Signing in, and the markets a user picked for the daily email. Browser only.
+import { db } from "./supabase";
+
+export type Account = { email: string };
+
+function client() {
+  if (!db) throw new Error("Supabase is not set up");
+  return db;
+}
+
+function check(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
+}
+
+// Where Supabase sends the visitor back to. The address must be on the project's Redirect URLs list.
+const backToBoard = () => window.location.origin + "/board";
+
+/** Reports who is signed in, now and whenever it changes. Returns a function that stops the reports. */
+export function watchAccount(onChange: (account: Account | null) => void) {
+  if (!db) return () => {};
+  const { data } = db.auth.onAuthStateChange((_event, session) => {
+    const email = session?.user.email;
+    onChange(email ? { email } : null);
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+/** Signs in with the token Google's own button hands back. The visitor never leaves the board. */
+export async function signInWithGoogleToken(token: string, nonce: string) {
+  const { error } = await client().auth.signInWithIdToken({ provider: "google", token, nonce });
+  check(error);
+}
+
+/** The older way, used only when no Google Client ID is set: leaves the page for Google, then comes back signed in. */
+export async function signInWithGoogle() {
+  const { error } = await client().auth.signInWithOAuth({ provider: "google", options: { redirectTo: backToBoard() } });
+  check(error);
+}
+
+export async function sendSignInLink(email: string) {
+  const { error } = await client().auth.signInWithOtp({ email, options: { emailRedirectTo: backToBoard() } });
+  check(error);
+}
+
+export async function signOut() {
+  const { error } = await client().auth.signOut();
+  check(error);
+}
+
+/** The signed-in user's picks. The table only ever shows a user their own rows. */
+export async function getEmailMarkets() {
+  const { data, error } = await client().from("email_markets").select("market");
+  check(error);
+  return (data ?? []).map((row) => row.market as string);
+}
+
+export async function saveEmailMarkets(symbols: string[]) {
+  const before = await getEmailMarkets();
+  const removed = before.filter((symbol) => !symbols.includes(symbol));
+  const added = symbols.filter((symbol) => !before.includes(symbol));
+  if (removed.length) check((await client().from("email_markets").delete().in("market", removed)).error);
+  // The table fills in user_id with whoever is signed in.
+  if (added.length) check((await client().from("email_markets").insert(added.map((market) => ({ market })))).error);
+}

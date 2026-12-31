@@ -8,7 +8,7 @@ const CHANGED = "bs-liquidity-stored";
 // Used only when the browser refuses localStorage, for example with storage blocked.
 const memory = new Map<string, string>();
 
-function read(key: string) {
+export function read(key: string) {
   try {
     return localStorage.getItem(key);
   } catch {

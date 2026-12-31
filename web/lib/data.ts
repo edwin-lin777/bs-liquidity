@@ -1,3 +1,6 @@
+import * as sample from "./sample";
+import * as supabase from "./supabase";
+
 // Row shapes, named as in the Supabase tables (supabase/migrations).
 
 export type Timeframe = "15m" | "1h" | "4h" | "1d" | "1w";
@@ -49,6 +52,8 @@ export type Candle = {
   close: number;
 };
 
-// Swap "./sample" for "./supabase" once the board reads the real tables.
+// The real tables once the two Supabase values are set. Until then made-up levels, and the board says so.
 // getLevels returns only what the board lists: active levels that are untouched or tapped.
-export { IS_SAMPLE, getCandles, getLevels, getMarkets, getMarketStatus } from "./sample";
+const source = supabase.IS_SET_UP ? supabase : sample;
+export const IS_SAMPLE = !supabase.IS_SET_UP;
+export const { getCandles, getLevels, getMarkets, getMarketStatus } = source;

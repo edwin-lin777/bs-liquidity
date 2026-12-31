@@ -281,7 +281,7 @@ export default function Home() {
                     <span className="pill">untouched</span>
                   </div>
                 </div>
-                <p>Each level is tracked as untouched, tapped or swept. The board lists the untouched ones.</p>
+                <p>Each level is tracked as untouched, tapped or swept. The board lists untouched and tapped ones.</p>
                 <i className="veil" />
               </article>
             </div>
