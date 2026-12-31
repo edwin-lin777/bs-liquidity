@@ -41,8 +41,14 @@ export function hasStoredSession() {
 /** Reports who is signed in, now and whenever it changes. Returns a function that stops the reports. */
 export function watchAccount(onChange: (account: Account | null) => void) {
   if (!db) return () => {};
+  // Supabase also reports every renewed sign-in token. Only a change of person is passed on. Passing on
+  // every report made the board reload the email picks each time, and on a device whose clock runs an
+  // hour ahead that reload renews the token again, round and round until Supabase says stop.
+  let last: string | null | undefined;
   const { data } = db.auth.onAuthStateChange((_event, session) => {
-    const email = session?.user.email;
+    const email = session?.user.email ?? null;
+    if (email === last) return;
+    last = email;
     onChange(email ? { email } : null);
   });
   return () => data.subscription.unsubscribe();
