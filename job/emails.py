@@ -26,7 +26,7 @@ NEW_LEVELS_PER_EMAIL = 10  # a new-level email lists at most this many, best fir
 BOARD_STATES = ["untouched", "tapped"]  # the levels the board lists
 
 # The lowest score a level needs for each "how clean" choice. The board's dialog shows the same numbers.
-CLEAN_SCORE = {"super": 65, "decent": 50, "kinda": 0}
+CLEAN_SCORE = {"super": 60, "decent": 50, "kinda": 0}
 CLEAN_LABEL = {"super": "Super clean", "decent": "Decently clean", "kinda": "Kinda clean"}
 
 # What a user gets until they choose something else. The same as the table's own defaults.
@@ -55,7 +55,7 @@ REQUIRED = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "RESEND_API_KEY", "EMAIL_FROM
 
 TIMEFRAME_LABEL = {"15m": "15m", "1h": "1H", "4h": "4H", "1d": "1D", "1w": "1W"}
 INK, MUTED, LINE = "#15181c", "#5d646d", "#e3e5e9"
-SIDE_COLOUR = {"high": "#a15c00", "low": "#0b6bcb"}
+SIDE_COLOUR = {"high": "#0b6bcb", "low": "#c62a2f"}  # equal highs blue, equal lows red
 
 
 def rank_levels(levels, status):
@@ -152,9 +152,13 @@ def describe_settings(settings):
             f"Timeframes: {timeframes}. {CLEAN_LABEL[settings['clean']]}: {clean}.")
 
 
-def email_page(title, middle, board, small_print):
-    """The look every email shares: small name, bold title, the middle part, a button, small print."""
+def email_page(title, middle, board, small_print, preview=""):
+    """The look every email shares: small name, bold title, the middle part, a button, small print.
+
+    `preview` is hidden in the email itself. Inboxes show it next to the subject, before the email is opened.
+    """
     return (
+        f'<div style="display:none;max-height:0;overflow:hidden">{html.escape(preview)}</div>'
         f'<div style="max-width:560px;margin:0 auto;padding:24px;color:{INK};'
         f'font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5">'
         f'<p style="margin:0 0 4px;font-size:12px;color:{MUTED}">BS Liquidity</p>'
@@ -171,6 +175,12 @@ def email_page(title, middle, board, small_print):
 def levels_table(rows, markets, status):
     """The list of levels in an email, as plain-text lines and as an HTML table."""
     lines, table_rows = [], []
+    head = f"padding:0 6px 7px;border-bottom:1px solid {LINE};font-size:11px;font-weight:400;color:{MUTED}"
+    table_rows.append(
+        f'<tr><th style="{head}" align="left">Market</th><th style="{head}" align="left">Timeframe</th>'
+        f'<th style="{head}" align="left">Side</th><th style="{head}" align="right">Level</th>'
+        f'<th style="{head}" align="right">Away</th><th style="{head}" align="right">Score</th></tr>'
+    )
     for level in rows:
         market = markets[level["market"]]
         side = "EQH" if level["side"] == "high" else "EQL"
@@ -192,6 +202,12 @@ def levels_table(rows, markets, status):
     table = (f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
              f'style="border-collapse:collapse;font-size:13px;line-height:normal">{"".join(table_rows)}</table>')
     return lines, table
+
+
+def preview_of(lines):
+    """The first two levels in a few words, for the line an inbox shows next to the subject."""
+    shown = "; ".join(" ".join(line.split()) for line in lines[:2])
+    return shown + (f" and {len(lines) - 2} more" if len(lines) > 2 else "")
 
 
 def links(board):
@@ -222,7 +238,7 @@ def build_email(symbols, rows, markets, status, site_url):
     lines, table = levels_table(rows, markets, status)
     text_body = "\n".join([subject, "", *lines, "", *links(board)])
     small_print = "You get this because you picked these markets on BS Liquidity."
-    return subject, email_page(subject, table, board, small_print), text_body
+    return subject, email_page(subject, table, board, small_print, preview_of(lines)), text_body
 
 
 def build_new_email(rows, markets, status, site_url):
@@ -238,7 +254,7 @@ def build_new_email(rows, markets, status, site_url):
     lines, table = levels_table(rows, markets, status)
     text_body = "\n".join([subject, "", *lines, "", *links(board)])
     small_print = "You get this because you asked for new levels on these markets."
-    return subject, email_page(subject, table, board, small_print), text_body
+    return subject, email_page(subject, table, board, small_print, preview_of(lines)), text_body
 
 
 def load_board(db):

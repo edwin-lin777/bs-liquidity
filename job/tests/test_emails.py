@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import emails
-from emails import (START_SETTINGS, build_email, build_new_email, build_ready, build_welcome,
+from emails import (START_SETTINGS, build_email, build_new_email, build_ready, build_welcome, preview_of,
                     describe_settings, drop_repeats, email_kind, filter_levels, format_away, format_price,
                     load_picks, load_settings, load_users, name_markets, new_levels, pick_levels,
                     queue_emails, rank_levels, read_all, send_email, send_waiting, send_welcomes,
@@ -106,6 +106,17 @@ def test_the_email_lists_each_level_and_links_back():
     for piece in ["18,654.75", "1.10082", "EQL", "EQH", "(tapped)", 'href="https://site/board"',
                   'href="https://site/board?emails"']:
         assert piece in html_body
+    # A header row names each column, so the number at the end is plainly the score.
+    for name in ["Market", "Timeframe", "Side", "Level", "Away", "Score"]:
+        assert f">{name}</th>" in html_body
+
+
+def test_the_inbox_preview_shows_two_levels_then_counts_the_rest():
+    lines = ["NQ 1W EQL 18,654.75  −2,345 handles  score 83", "GC 1D EQH 2,802.1  +63.6 ticks  score 82", "x", "y"]
+    assert preview_of(lines) == ("NQ 1W EQL 18,654.75 −2,345 handles score 83; "
+                                 "GC 1D EQH 2,802.1 +63.6 ticks score 82 and 2 more")
+    assert preview_of(lines[:1]) == "NQ 1W EQL 18,654.75 −2,345 handles score 83"
+    assert preview_of([]) == ""
 
 
 def test_four_markets_are_named_and_the_rest_counted():
@@ -115,12 +126,12 @@ def test_four_markets_are_named_and_the_rest_counted():
 
 
 def test_only_levels_on_the_chosen_timeframes_and_clean_enough_are_kept():
-    levels = [level("NQ", 70, 1, "4h"), level("NQ", 64, 2, "4h"), level("NQ", 90, 3, "15m"),
+    levels = [level("NQ", 70, 1, "4h"), level("NQ", 59, 2, "4h"), level("NQ", 90, 3, "15m"),
               level("NQ", 50, 4, "1d")]
     kept = filter_levels(levels, chose(timeframes=["4h", "1d"], clean="super"))
     assert [row["score"] for row in kept] == [70]
     kept = filter_levels(levels, chose(timeframes=["4h", "1d"], clean="decent"))
-    assert [row["score"] for row in kept] == [70, 64, 50]
+    assert [row["score"] for row in kept] == [70, 59, 50]
 
 
 def test_kinda_clean_keeps_every_score():
@@ -167,7 +178,7 @@ def test_choices_are_described_in_plain_words():
         "Timeframes: 15m, 1H, 4H, 1D, 1W. Decently clean: score 50 and up.")
     assert describe_settings(chose(daily=False, new_levels=True, timeframes=["1d", "4h"], clean="super")) == (
         "You get an email on days when a new level appears on them, never more than one a day.",
-        "Timeframes: 4H, 1D. Super clean: score 65 and up.")
+        "Timeframes: 4H, 1D. Super clean: score 60 and up.")
     assert describe_settings(chose(clean="kinda"))[1].endswith("Kinda clean: every level on the board.")
 
 
@@ -414,7 +425,7 @@ def test_a_new_levels_user_with_no_mark_yet_gets_nothing():
 
 
 def test_new_levels_obey_the_timeframe_and_clean_choices():
-    levels = [level("NQ", 80, 1, "15m", found=ago(1)), level("NQ", 60, 2, "4h", found=ago(1))]
+    levels = [level("NQ", 80, 1, "15m", found=ago(1)), level("NQ", 59, 2, "4h", found=ago(1))]
     picky = {"u1": chose(daily=False, new_levels=True, timeframes=["4h"], clean="super")}
     assert todays(levels, [person("u1", new_levels_sent=ago(3))], picky) == {}
 
