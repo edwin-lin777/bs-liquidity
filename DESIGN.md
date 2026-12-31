@@ -54,7 +54,7 @@ Blue and red. Blue and amber was dropped on 2026-11-11.
 | Deep | `#0b1424` |
 | Background candles | pale green `#93cf9b`, pale red `#f29aa5` |
 
-Not decided: whether the board moves from amber to red to match the landing page.
+Decided 2026-12-31: the board and the emails show EQH in blue and EQL in red. That is the opposite way round from this landing page, which still shows EQH red and EQL blue. Edwin chose to leave the landing page as it is for now.
 
 ## Logo
 
@@ -135,13 +135,13 @@ The board no longer uses the Signal layout or the Slate palette above. Edwin cho
 | Row hover / selected | `#f4f5f7` / `#edf0f4` |
 | Line | `#e3e5e9` |
 | Ink / muted / dim | `#15181c` / `#5d646d` / `#b3b8c0` |
-| EQH text / EQL text | `#a15c00` / `#0b6bcb` |
+| EQH text / EQL text | `#0b6bcb` (blue) / `#c62a2f` (red). Amber and blue until 2026-12-31 |
 
 Corners are 6px on controls and 8px on the chart. Fonts are still Geist and Geist Mono.
 
 ## Still open
 
-- Board colour: amber or red for equal highs. Desk keeps amber.
+- The landing page shows EQH red and EQL blue, the opposite of the board and the emails. Whether it follows them is not decided.
 - The hero title.
 - Whether the whale and whole-page fish stay.
 - A phone layout for the board.

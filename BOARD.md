@@ -9,7 +9,7 @@ Edwin picked "A, Desk" out of three more professional versions, then asked for r
 - Top bar: logo, the market groups as plain tabs, search, GitHub link.
 - Filter bar: timeframes 15m, 1H, 4H, 1D, 1W, then Both / Highs / Lows, then the count.
 - Columns: rank, star, market icon, market, TF, side, level, Away, Hits, Score.
-- Side is coloured text, EQH amber and EQL blue. No arrows, no pills.
+- Side is coloured text, EQH blue and EQL red. No arrows, no pills. Changed 2026-12-31 at Edwin's word: it was amber and blue. The emails use the same pair.
 - Units are spelled out: "+346 handles", not "+346h".
 - The same level found on two timeframes is one row: "4H +1D".
 - Tapped levels stay on the board with a small "tapped" tag.
@@ -20,7 +20,9 @@ Edwin picked "A, Desk" out of three more professional versions, then asked for r
 
 Built 2026-12-31: "Get emails" (sign in with Google or an email link, pick markets, one email a day with the cleanest levels). The dialog is `web/app/board/Emails.tsx`, the sender is `job/emails.py`, and the steps that need Edwin's accounts are in `EMAIL_LOGIN_SETUP.md`. The flow was designed in `web/design/board-desk.html`.
 
-Added 2026-12-31: the dialog also asks when to email (every day, or only on days a new level appears, never more than one email a day), which timeframes, and how clean (Super 65+, Decently 50+, Kinda any score). The cut-offs live in `job/emails.py` (`CLEAN_SCORE`) and `web/lib/account.ts`. Nine real examples are drawn in `web/design/clean-examples.html`.
+Added 2026-12-31: the dialog also asks when to email (every day, or only on days a new level appears, never more than one email a day), which timeframes, and how clean (Super 60+, Decently 50+, Kinda any score). The cut-offs live in `job/emails.py` (`CLEAN_SCORE`) and `web/lib/account.ts`. Nine real examples are drawn in `web/design/clean-examples.html`.
+
+Added 2026-12-31: a closeness filter on the board's filter bar (Any distance, Super close, Kinda close, Far). Distance is counted in typical candles of the level's own timeframe: super close is within 3, kinda close within 10, far is beyond 10. It only hides rows, the order stays highest score first. This is Edwin's answer to the open question about levels far from price.
 
 The board reads the real tables through `web/lib/supabase.ts` once `web/.env.local` holds the publishable key. Without it the board shows made-up levels and says "Sample data".
 
