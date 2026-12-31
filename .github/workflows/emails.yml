@@ -1,10 +1,14 @@
 name: Emails
 
 on:
+  # After every scan, because a new level can only appear when a scan finds one.
+  workflow_run:
+    workflows: ["Scan"]
+    types: [completed]
   schedule:
-    # Once a day at 06:00 UTC, an hour before London opens. The 07:00 run
-    # sends anything that failed at 06:00 and nothing twice.
-    - cron: "0 6,7 * * *"
+    # A fallback at 06:00 UTC, when the daily email is due, in case no scan ran.
+    # The script itself holds the daily email back until 06:00 UTC.
+    - cron: "0 6 * * *"
   workflow_dispatch:  # adds a "Run workflow" button on GitHub
 
 # Only one run at a time, so two runs can never send the same email.
