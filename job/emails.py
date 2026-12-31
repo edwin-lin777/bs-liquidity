@@ -1,13 +1,14 @@
 """Sends the emails users asked for, about the markets they picked.
 
-Three kinds:
-  welcome     once, on the first run after someone picks markets
-  new levels  when the scan finds a level that was not there before
-  daily       once a day, the cleanest levels on their markets
+Nobody gets more than one levels email a day. Each user chooses which kind:
+  daily       every day, the cleanest levels on their markets
+  new levels  only on days when the scan found a level that was not there before
 
-Each user chooses daily, new levels or both, which timeframes count, and how
-clean a level must be. Run by .github/workflows/emails.yml after every scan.
-Safe to run again and again: nothing that already went out is sent twice.
+A new user also gets one welcome email, once. Each user also chooses which
+timeframes count and how clean a level must be.
+
+Run by .github/workflows/emails.yml after every scan. Safe to run again and
+again: the emails table allows one row per user per day, so nothing is sent twice.
 """
 
 import html
@@ -32,10 +33,17 @@ CLEAN_LABEL = {"super": "Super clean", "decent": "Decently clean", "kinda": "Kin
 START_SETTINGS = {"daily": True, "new_levels": False,
                   "timeframes": ["15m", "1h", "4h", "1d", "1w"], "clean": "decent"}
 
-DAILY_HOUR = 6  # UTC. The daily email goes out on the first run at or after this hour
-NEW_LEVEL_WINDOW = timedelta(hours=24)  # a level found longer ago than this is no longer news
+DAILY_HOUR = 6  # UTC. The day's email goes out on the first run at or after this hour
+NEW_LEVEL_WINDOW = timedelta(hours=48)  # a level found longer ago than this is no longer news
 
-MAX_TRIES = 3  # a daily email that fails this many times is given up on
+# The scan sometimes saves an old level again as a new row, for example when its first touch
+# drops out of the candles it reads. So a level only counts as new if its last touch was
+# recent when the scan found it. Each allowance covers the two candles a swing needs to be
+# confirmed plus a closed market, except 15m, where a weekend would let everything through.
+NEWS_TOUCH_AGE = {"15m": timedelta(days=1), "1h": timedelta(days=3), "4h": timedelta(days=4),
+                  "1d": timedelta(days=7), "1w": timedelta(days=28)}
+
+MAX_TRIES = 3  # an email that fails this many times is given up on
 DAILY_LIMIT = 100  # Resend's free plan sends at most 100 emails a day
 SEND_PAUSE = 0.6  # seconds between sends, Resend allows about 2 a second
 SEND_TIMEOUT = 20  # seconds to wait for Resend to answer
@@ -69,9 +77,21 @@ def filter_levels(levels, settings):
 
 
 def new_levels(levels, symbols, since):
-    """The levels on these markets that the scan first found after `since`."""
-    return [level for level in levels
-            if level["market"] in symbols and datetime.fromisoformat(level["found"]) > since]
+    """The levels on these markets that are really new: first found after `since`, with a recent last touch."""
+    fresh = []
+    for level in levels:
+        found = datetime.fromisoformat(level["found"])
+        touch_age = found - datetime.fromisoformat(level["last_touch"])
+        if level["market"] in symbols and found > since and touch_age <= NEWS_TOUCH_AGE[level["timeframe"]]:
+            fresh.append(level)
+    return fresh
+
+
+def email_kind(settings):
+    """Which email a user's choices mean: "daily", "new" or None. Both ticked counts as daily."""
+    if settings["daily"]:
+        return "daily"
+    return "new" if settings["new_levels"] else None
 
 
 def format_price(price, decimals):
@@ -120,12 +140,10 @@ def name_markets(symbols):
 
 def describe_settings(settings):
     """A user's choices as two plain sentences, for the welcome email."""
-    daily = f"once a day you get one email with the {LEVELS_PER_MARKET} cleanest levels on each of them"
-    fresh = "you get an email when a new level appears on them"
-    if settings["daily"] and settings["new_levels"]:
-        when = f"{daily}, and {fresh}"
+    if email_kind(settings) == "daily":
+        when = f"once a day you get one email with the {LEVELS_PER_MARKET} cleanest levels on each of them"
     else:
-        when = daily if settings["daily"] else fresh
+        when = "you get an email on days when a new level appears on them, never more than one a day"
     timeframes = ", ".join(TIMEFRAME_LABEL[timeframe] for timeframe in TIMEFRAME_LABEL
                            if timeframe in settings["timeframes"])
     lowest = CLEAN_SCORE[settings["clean"]]
@@ -229,7 +247,7 @@ def load_board(db):
     status = db.table("market_status").select("market, last_price, atr_1h").execute().data
     levels = (
         db.table("levels")
-        .select("market, timeframe, side, price, state, score, found")
+        .select("market, timeframe, side, price, state, score, found, last_touch")
         .eq("active", True)
         .in_("state", BOARD_STATES)
         .order("score", desc=True)
@@ -295,10 +313,48 @@ def send_email(api_key, sender, to, subject, html_body, text_body, key):
         raise RuntimeError(f"Resend said {reply.status_code}: {reply.text[:200]}")
 
 
-def send_waiting(db, ready, day, api_key, sender, pause=SEND_PAUSE):
-    """Send this day's waiting daily emails and record how each went. Returns (sent, failed).
+def build_ready(users, picks, settings, levels, markets, status, now, newest, site_url):
+    """Work out today's one email for each user, as {user id: email}. Nothing to say means no email.
 
-    `ready` maps a user id to (address, subject, HTML body, text body).
+    `newest` is the found time of the newest level read. A new-levels user who gets this email
+    has then seen everything up to it, so it becomes their mark once the email is sent.
+    """
+    ready = {}
+    for user_id, symbols in picks.items():
+        user = users[user_id]
+        chosen = settings.get(user_id, START_SETTINGS)
+        wanted = filter_levels(levels, chosen)
+        kind, mark = email_kind(chosen), None
+        if kind == "daily":
+            rows = pick_levels(rank_levels(wanted, status), symbols, markets)
+            build = build_email(symbols, rows, markets, status, site_url)
+        elif kind == "new" and user["new_levels_sent"]:
+            since = max(datetime.fromisoformat(user["new_levels_sent"]), now - NEW_LEVEL_WINDOW)
+            fresh = rank_levels(new_levels(wanted, symbols, since), status)
+            rows = drop_repeats(fresh, markets)[:NEW_LEVELS_PER_EMAIL]
+            build, mark = build_new_email(rows, markets, status, site_url), newest
+        else:
+            continue
+        if rows:
+            subject, html_body, text_body = build
+            ready[user_id] = {"to": user["email"], "subject": subject, "html": html_body,
+                              "text": text_body, "mark": mark}
+    return ready
+
+
+def start_clocks(db, users, picks, settings, newest):
+    """Give each user who just chose new-levels emails a starting mark, so old levels are not sent as new."""
+    for user_id in picks:
+        chosen = settings.get(user_id, START_SETTINGS)
+        if email_kind(chosen) == "new" and not users[user_id]["new_levels_sent"]:
+            db.table("users").update({"new_levels_sent": newest}).eq("id", user_id).execute()
+            users[user_id]["new_levels_sent"] = newest
+
+
+def send_waiting(db, ready, day, api_key, sender, pause=SEND_PAUSE):
+    """Send this day's waiting emails and record how each went. Returns (sent, failed).
+
+    `ready` is what build_ready returns. One row per user per day, so one email per user per day.
     """
     rows = db.table("emails").select("id, user_id, status, tries").eq("day", day).execute().data
     left = DAILY_LIMIT - sum(row["status"] == "sent" for row in rows)
@@ -306,9 +362,9 @@ def send_waiting(db, ready, day, api_key, sender, pause=SEND_PAUSE):
 
     sent = failed = 0
     for row in waiting[:max(left, 0)]:
-        to, subject, html_body, text_body = ready[row["user_id"]]
+        email = ready[row["user_id"]]
         try:
-            send_email(api_key, sender, to, subject, html_body, text_body,
+            send_email(api_key, sender, email["to"], email["subject"], email["html"], email["text"],
                        key=f"daily/{row['user_id']}/{day}")
             change = {"status": "sent", "sent": datetime.now(timezone.utc).isoformat(), "error": None}
             sent += 1
@@ -318,6 +374,9 @@ def send_waiting(db, ready, day, api_key, sender, pause=SEND_PAUSE):
                       "status": "failed" if tries >= MAX_TRIES else "waiting"}
             failed += 1
         db.table("emails").update(change).eq("id", row["id"]).execute()
+        if change["status"] == "sent" and email["mark"]:
+            # They have now been shown every level up to this one.
+            db.table("users").update({"new_levels_sent": email["mark"]}).eq("id", row["user_id"]).execute()
         time.sleep(pause)
     return sent, failed
 
@@ -347,46 +406,8 @@ def send_welcomes(db, users, picks, settings, site_url, api_key, sender, pause=S
     return sent, failed
 
 
-def send_new_levels(db, users, picks, settings, levels, markets, status, now, site_url,
-                    api_key, sender, pause=SEND_PAUSE):
-    """Email each user who asked for it the levels found since their last one. Returns (sent, failed).
-
-    One email per user per run, however many levels are new. What counts as new is judged on the
-    database's clock alone: each user's mark is the `found` time of the newest level they have been
-    shown, so a wrong clock on the computer running this cannot hide a level or send one twice.
-    """
-    newest = max((datetime.fromisoformat(level["found"]) for level in levels), default=now)
-    mark = {"new_levels_sent": newest.isoformat()}
-    sent = failed = 0
-    for user_id, symbols in picks.items():
-        user = users.get(user_id)
-        chosen = settings.get(user_id, START_SETTINGS)
-        if not user or not chosen["new_levels"]:
-            continue
-        if not user["new_levels_sent"]:
-            # Their first run since asking. Start counting from here, so old levels are not sent as new.
-            db.table("users").update(mark).eq("id", user_id).execute()
-            continue
-        since = max(datetime.fromisoformat(user["new_levels_sent"]), now - NEW_LEVEL_WINDOW)
-        fresh = new_levels(filter_levels(levels, chosen), symbols, since)
-        rows = drop_repeats(rank_levels(fresh, status), markets)[:NEW_LEVELS_PER_EMAIL]
-        if not rows:
-            continue
-        subject, html_body, text_body = build_new_email(rows, markets, status, site_url)
-        try:
-            send_email(api_key, sender, user["email"], subject, html_body, text_body,
-                       key=f"new/{user_id}/{newest.isoformat()}")
-            db.table("users").update(mark).eq("id", user_id).execute()
-            sent += 1
-        except Exception as error:
-            print(f"new levels to {user_id} failed: {error}")
-            failed += 1
-        time.sleep(pause)
-    return sent, failed
-
-
 def main():
-    """One run: welcome new users, send new levels, and from DAILY_HOUR on send the daily email."""
+    """One run: welcome new users, and from DAILY_HOUR on send each user their one email for the day."""
     load_dotenv()
     missing = [name for name in REQUIRED if not os.environ.get(name)]
     if missing:
@@ -402,28 +423,22 @@ def main():
     settings = load_settings(db)
     picks = {user_id: symbols for user_id, symbols in load_picks(db, list(markets)).items()
              if user_id in users and symbols}
+    # What counts as new is judged on the database's clock, never on this computer's.
+    newest = max((datetime.fromisoformat(level["found"]) for level in levels), default=now).isoformat()
 
     welcomed, welcomes_failed = send_welcomes(db, users, picks, settings, site_url, api_key, sender)
-    fresh, fresh_failed = send_new_levels(db, users, picks, settings, levels, markets, status, now,
-                                          site_url, api_key, sender)
+    start_clocks(db, users, picks, settings, newest)
 
     sent = failed = 0
     if now.hour >= DAILY_HOUR:
-        ready = {}
-        for user_id, symbols in picks.items():
-            chosen = settings.get(user_id, START_SETTINGS)
-            rows = pick_levels(rank_levels(filter_levels(levels, chosen), status), symbols, markets)
-            if chosen["daily"] and rows:
-                ready[user_id] = (users[user_id]["email"],
-                                  *build_email(symbols, rows, markets, status, site_url))
+        ready = build_ready(users, picks, settings, levels, markets, status, now, newest, site_url)
         queue_emails(db, list(ready), day)
         sent, failed = send_waiting(db, ready, day, api_key, sender)
 
     print(f"{now:%Y-%m-%d %H:%M} UTC: {len(picks)} users with picks | "
           f"welcome {welcomed} sent, {welcomes_failed} failed | "
-          f"new levels {fresh} sent, {fresh_failed} failed | "
-          f"daily {sent} sent, {failed} failed")
-    if failed or welcomes_failed or fresh_failed:
+          f"levels email {sent} sent, {failed} failed")
+    if failed or welcomes_failed:
         sys.exit(1)
 
 

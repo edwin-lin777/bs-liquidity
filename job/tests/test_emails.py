@@ -3,10 +3,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import emails
-from emails import (START_SETTINGS, build_email, build_new_email, build_welcome, describe_settings,
-                    drop_repeats, filter_levels, format_away, format_price, load_picks, load_settings,
-                    load_users, name_markets, new_levels, pick_levels, queue_emails, rank_levels,
-                    read_all, send_email, send_new_levels, send_waiting, send_welcomes)
+from emails import (START_SETTINGS, build_email, build_new_email, build_ready, build_welcome,
+                    describe_settings, drop_repeats, email_kind, filter_levels, format_away, format_price,
+                    load_picks, load_settings, load_users, name_markets, new_levels, pick_levels,
+                    queue_emails, rank_levels, read_all, send_email, send_waiting, send_welcomes,
+                    start_clocks)
 
 NQ = {"symbol": "NQ", "unit": "handles", "decimals": 2, "unit_size": 1}
 EURUSD = {"symbol": "EURUSD", "unit": "pips", "decimals": 5, "unit_size": 0.0001}
@@ -27,9 +28,10 @@ def ago(hours):
     return (NOW - timedelta(hours=hours)).isoformat()
 
 
-def level(market, score, price, timeframe="1h", side="high", state="untouched", found=None):
-    return {"market": market, "timeframe": timeframe, "side": side,
-            "price": price, "state": state, "score": score, "found": found or ago(100)}
+def level(market, score, price, timeframe="1h", side="high", state="untouched", found=None, last_touch=None):
+    found = found or ago(100)
+    return {"market": market, "timeframe": timeframe, "side": side, "price": price, "state": state,
+            "score": score, "found": found, "last_touch": last_touch or found}
 
 
 def chose(**changes):
@@ -132,6 +134,19 @@ def test_a_level_is_new_only_if_found_after_the_last_email_on_a_picked_market():
     assert [row["price"] for row in fresh] == [1]
 
 
+def test_an_old_level_saved_again_as_a_new_row_is_not_new():
+    # Found an hour ago, but its last touch was a week earlier: the scan re-saved an old level.
+    old = level("NQ", 70, 1, "1h", found=ago(1), last_touch=ago(1 + 7 * 24))
+    real = level("NQ", 70, 2, "1h", found=ago(1), last_touch=ago(5))
+    assert new_levels([old, real], ["NQ"], NOW - timedelta(hours=3)) == [real]
+
+
+def test_a_weekly_level_may_have_an_older_last_touch_and_still_be_new():
+    # A weekly swing is only confirmed two weeks after its touch.
+    weekly = level("NQ", 70, 1, "1w", found=ago(1), last_touch=ago(1 + 16 * 24))
+    assert new_levels([weekly], ["NQ"], NOW - timedelta(hours=3)) == [weekly]
+
+
 def test_repeats_of_one_price_keep_the_first():
     ranked = [level("BTC", 68, 47649.2, "15m", "low"), level("BTC", 63, 47649.4, "1h", "low"),
               level("NQ", 60, 47649, "1h", "low")]
@@ -139,16 +154,21 @@ def test_repeats_of_one_price_keep_the_first():
     assert [row["market"] for row in drop_repeats(ranked, MARKETS)] == ["BTC", "NQ"]
 
 
+def test_a_choice_means_one_kind_of_email():
+    assert email_kind(START_SETTINGS) == "daily"
+    assert email_kind(chose(daily=False, new_levels=True)) == "new"
+    assert email_kind(chose(daily=True, new_levels=True)) == "daily"
+    assert email_kind(chose(daily=False, new_levels=False)) is None
+
+
 def test_choices_are_described_in_plain_words():
     assert describe_settings(START_SETTINGS) == (
         "Once a day you get one email with the 2 cleanest levels on each of them.",
         "Timeframes: 15m, 1H, 4H, 1D, 1W. Decently clean: score 50 and up.")
     assert describe_settings(chose(daily=False, new_levels=True, timeframes=["1d", "4h"], clean="super")) == (
-        "You get an email when a new level appears on them.",
+        "You get an email on days when a new level appears on them, never more than one a day.",
         "Timeframes: 4H, 1D. Super clean: score 65 and up.")
-    when, which = describe_settings(chose(new_levels=True, clean="kinda"))
-    assert when.endswith("each of them, and you get an email when a new level appears on them.")
-    assert which.endswith("Kinda clean: every level on the board.")
+    assert describe_settings(chose(clean="kinda"))[1].endswith("Kinda clean: every level on the board.")
 
 
 def test_the_welcome_names_the_picks_the_choices_and_links_back():
@@ -262,7 +282,11 @@ def waiting(row_id, user_id, tries=0, status="waiting", day=DAY):
             "sent": None, "error": None}
 
 
-READY = {"u1": ("one@x.y", "S", "<p>h</p>", "t"), "u2": ("two@x.y", "S", "<p>h</p>", "t")}
+def email(to, mark=None):
+    return {"to": to, "subject": "S", "html": "<p>h</p>", "text": "t", "mark": mark}
+
+
+READY = {"u1": email("one@x.y"), "u2": email("two@x.y")}
 
 
 def fake_sender(monkeypatch, fail_for=()):
@@ -350,94 +374,77 @@ def test_a_failed_welcome_is_not_marked_so_the_next_run_tries_again(monkeypatch)
     assert second["welcomed"] is not None
 
 
-WANTS_NEW = {"u1": chose(daily=False, new_levels=True, clean="kinda")}
+ONLY_NEW = chose(daily=False, new_levels=True, clean="kinda")
+NEWEST = ago(0.5)
 
 
-def alert(db, levels, picks={"u1": ["NQ"]}, settings=WANTS_NEW, now=NOW):
-    return send_new_levels(db, people(db), picks, settings, levels, MARKETS, STATUS, now, "https://site",
-                           "re_key", "BS <a@b.c>", pause=0)
+def todays(levels, people_rows, settings, picks={"u1": ["NQ"]}, now=NOW):
+    users = load_users(FakeDb(users=people_rows))
+    return build_ready(users, picks, settings, levels, MARKETS, STATUS, now, NEWEST, "https://site")
 
 
-def test_the_first_run_only_starts_the_clock(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1")])
-    assert alert(db, [level("NQ", 70, 1, found=ago(1)), level("BTC", 70, 2, found=ago(9))]) == (0, 0)
-    assert calls == []
-    assert db.rows["users"][0]["new_levels_sent"] == ago(1)
+def test_a_daily_user_gets_the_cleanest_levels_and_no_mark():
+    ready = todays([level("NQ", 70, 1), level("NQ", 60, 2), level("NQ", 55, 3)], [person("u1")], {})
+    assert list(ready) == ["u1"]
+    assert ready["u1"]["to"] == "u1@x.y"
+    assert ready["u1"]["subject"] == "Cleanest levels today: NQ"
+    assert ready["u1"]["mark"] is None
 
 
-def test_levels_found_since_the_last_email_are_sent_once(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    levels = [level("NQ", 70, 1, found=ago(1)), level("NQ", 60, 2, found=ago(5))]
-    assert alert(db, levels) == (1, 0)
-    assert calls == [{"to": "u1@x.y", "key": "new/u1/" + ago(1)}]
-    assert db.rows["users"][0]["new_levels_sent"] == ago(1)
-    assert alert(db, levels) == (0, 0)
-    assert len(calls) == 1
+def test_a_daily_user_with_no_level_clean_enough_gets_nothing():
+    assert todays([level("NQ", 40, 1)], [person("u1")], {"u1": chose(clean="super")}) == {}
 
 
-def test_a_fast_clock_on_this_computer_does_not_hide_a_level(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    fast = NOW + timedelta(hours=1)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    first = level("NQ", 70, 1, found=ago(0.2))
-    assert alert(db, [first], now=fast) == (1, 0)
-    assert db.rows["users"][0]["new_levels_sent"] == ago(0.2)
-    # A level found a few minutes later is still new on the next run.
-    assert alert(db, [first, level("NQ", 70, 2, found=ago(0.1))], now=fast) == (1, 0)
-    assert db.rows["users"][0]["new_levels_sent"] == ago(0.1)
-    assert len(calls) == 2
+def test_a_new_levels_user_gets_only_what_was_found_since_their_mark():
+    levels = [level("NQ", 70, 1, found=ago(1)), level("NQ", 90, 2, found=ago(5))]
+    ready = todays(levels, [person("u1", new_levels_sent=ago(3))], {"u1": ONLY_NEW})
+    assert ready["u1"]["subject"] == "New level: NQ 1H EQH"
+    assert "score 70" in ready["u1"]["text"] and "score 90" not in ready["u1"]["text"]
+    assert ready["u1"]["mark"] == NEWEST
 
 
-def test_no_new_levels_means_no_email_and_the_clock_stays(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    assert alert(db, [level("NQ", 70, 1, found=ago(5))]) == (0, 0)
-    assert calls == []
-    assert db.rows["users"][0]["new_levels_sent"] == ago(3)
+def test_a_new_levels_user_gets_nothing_on_a_day_with_nothing_new():
+    levels = [level("NQ", 70, 1, found=ago(5))]
+    assert todays(levels, [person("u1", new_levels_sent=ago(3))], {"u1": ONLY_NEW}) == {}
 
 
-def test_a_user_who_did_not_ask_gets_no_new_level_email(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    assert alert(db, [level("NQ", 70, 1, found=ago(1))], settings={}) == (0, 0)
-    assert calls == []
+def test_a_new_levels_user_with_no_mark_yet_gets_nothing():
+    levels = [level("NQ", 70, 1, found=ago(1))]
+    assert todays(levels, [person("u1")], {"u1": ONLY_NEW}) == {}
 
 
-def test_new_levels_obey_the_timeframe_and_clean_choices(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
+def test_new_levels_obey_the_timeframe_and_clean_choices():
     levels = [level("NQ", 80, 1, "15m", found=ago(1)), level("NQ", 60, 2, "4h", found=ago(1))]
-    picky = {"u1": chose(new_levels=True, timeframes=["4h"], clean="super")}
-    assert alert(db, levels, settings=picky) == (0, 0)
-    assert calls == []
+    picky = {"u1": chose(daily=False, new_levels=True, timeframes=["4h"], clean="super")}
+    assert todays(levels, [person("u1", new_levels_sent=ago(3))], picky) == {}
 
 
-def test_a_level_older_than_a_day_is_not_news_even_after_a_long_gap(monkeypatch):
-    calls = fake_sender(monkeypatch)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(300))])
-    assert alert(db, [level("NQ", 70, 1, found=ago(30))]) == (0, 0)
-    assert calls == []
+def test_a_level_older_than_two_days_is_not_news_even_after_a_long_gap():
+    levels = [level("NQ", 70, 1, found=ago(60)), level("NQ", 70, 2, found=ago(40))]
+    ready = todays(levels, [person("u1", new_levels_sent=ago(300))], {"u1": ONLY_NEW})
+    assert ready["u1"]["subject"] == "New level: NQ 1H EQH"
 
 
-def test_a_new_level_email_lists_at_most_ten(monkeypatch):
-    sent = []
-
-    def fake_send(api_key, sender, to, subject, html_body, text_body, key):
-        sent.append(subject)
-
-    monkeypatch.setattr(emails, "send_email", fake_send)
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    alert(db, [level("NQ", 70, price, found=ago(1)) for price in range(1, 15)])
-    assert sent == ["10 new levels: NQ"]
+def test_a_new_levels_email_lists_at_most_ten():
+    levels = [level("NQ", 70, price, found=ago(1)) for price in range(1, 15)]
+    ready = todays(levels, [person("u1", new_levels_sent=ago(3))], {"u1": ONLY_NEW})
+    assert ready["u1"]["subject"] == "10 new levels: NQ"
 
 
-def test_a_failed_new_level_email_keeps_the_clock_so_the_next_run_tries_again(monkeypatch):
-    fake_sender(monkeypatch, fail_for=["u1@x.y"])
-    db = FakeDb(users=[person("u1", new_levels_sent=ago(3))])
-    assert alert(db, [level("NQ", 70, 1, found=ago(1))]) == (0, 1)
-    assert db.rows["users"][0]["new_levels_sent"] == ago(3)
+def test_a_fast_clock_on_this_computer_does_not_hide_a_level():
+    # The mark and the found times both come from the database, so this computer being an hour fast changes nothing.
+    levels = [level("NQ", 70, 1, found=ago(0.2))]
+    ready = todays(levels, [person("u1", new_levels_sent=ago(3))], {"u1": ONLY_NEW}, now=NOW + timedelta(hours=1))
+    assert list(ready) == ["u1"]
+
+
+def test_choosing_new_levels_starts_the_clock_once():
+    db = FakeDb(users=[person("u1"), person("u2", new_levels_sent=ago(9)), person("u3")])
+    users = load_users(db)
+    start_clocks(db, users, {"u1": ["NQ"], "u2": ["NQ"], "u3": ["NQ"]}, {"u1": ONLY_NEW, "u2": ONLY_NEW}, NEWEST)
+    marks = {row["id"]: row["new_levels_sent"] for row in db.rows["users"]}
+    assert marks == {"u1": NEWEST, "u2": ago(9), "u3": None}
+    assert users["u1"]["new_levels_sent"] == NEWEST
 
 
 def test_queue_adds_one_row_per_user_and_skips_rows_already_there():
@@ -507,3 +514,28 @@ def test_sending_stops_at_the_daily_limit(monkeypatch):
     db = FakeDb([waiting(1, "u0", status="sent"), waiting(2, "u1"), waiting(3, "u2")])
     assert run(db) == (1, 0)
     assert [call["to"] for call in calls] == ["one@x.y"]
+
+
+def test_a_sent_new_levels_email_moves_that_users_mark(monkeypatch):
+    fake_sender(monkeypatch)
+    db = FakeDb([waiting(1, "u1"), waiting(2, "u2")], users=[person("u1", new_levels_sent=ago(9)), person("u2")])
+    ready = {"u1": email("one@x.y", mark=NEWEST), "u2": email("two@x.y")}
+    assert run(db, ready) == (2, 0)
+    first, second = db.rows["users"]
+    assert first["new_levels_sent"] == NEWEST
+    assert second["new_levels_sent"] is None
+
+
+def test_a_failed_new_levels_email_keeps_the_mark_so_nothing_is_lost(monkeypatch):
+    fake_sender(monkeypatch, fail_for=["one@x.y"])
+    db = FakeDb([waiting(1, "u1")], users=[person("u1", new_levels_sent=ago(9))])
+    assert run(db, {"u1": email("one@x.y", mark=NEWEST)}) == (0, 1)
+    assert db.rows["users"][0]["new_levels_sent"] == ago(9)
+
+
+def test_one_row_per_user_per_day_means_one_email_however_many_runs(monkeypatch):
+    calls = fake_sender(monkeypatch)
+    db = FakeDb([waiting(1, "u1")], users=[person("u1", new_levels_sent=ago(9))])
+    for _ in range(5):
+        run(db, {"u1": email("one@x.y", mark=NEWEST)})
+    assert len(calls) == 1
