@@ -114,8 +114,9 @@ Work worth doing before advertising:
 | One-click unsubscribe | Stopping emails needs a sign-in today. People who cannot find the exit press "spam" |
 | Fold the welcome into the first levels email | A new user gets two emails at the same moment |
 
+Proven on 2026-12-31: Edwin signed in through the wall on the live site with a second Google account that had never used the site. The box closed and the board cleared, and Supabase shows two accounts. A first visit takes three clicks (Continue with Google, pick the account, Allow). Later visits take two, because Google shows its Allow screen only once per account.
+
 Not proven yet:
 
-- A stranger signing in on the live site. Only Edwin's own account has. The wall itself was tested with a stand-in session in the browser, not with a real Google sign-in.
 - Saving an email choice from the dialog while signed in.
 - Edwin's Supabase "Site URL" and "Redirect URLs" settings. He set them. They cannot be read from outside.
