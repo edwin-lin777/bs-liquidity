@@ -74,7 +74,7 @@ There is no server of Edwin's own. Alerts run inside the script.
 - The repo stays under the personal account, not an organization.
 - On Vercel, Root Directory is `web`.
 - Keys live in a `.env` file that git ignores, and in GitHub's and Vercel's settings.
-- License not chosen yet (MIT is the common choice). Pick before promoting the repo.
+- The license is MIT, chosen 2026-12-31. The text is in `LICENSE`.
 
 ## 6. Repo layout
 
@@ -301,7 +301,7 @@ Edwin does not need to read the frontend. Do not redesign it.
 8. Does v1 ship with auto ± only, or with the ± stepper on the board? Suggested: auto only, and store pivots so the stepper can be added later.
 9. Where the paywall goes. Edwin's idea: free for 3 markets, $5 a month for all 25. Suggested instead: whole board free, $5 for alerts and saved setups.
 10. Stripe directly or a merchant of record.
-11. The license.
+11. The license. Decided 2026-12-31: MIT.
 12. How far apart two touches must be. Decided 2026-12-30: at least 3 candles in between (`MIN_BARS_BETWEEN_TOUCHES = 4`). Closer swings are one touch. This fits all ten of Edwin's answers on the 10-level check. It was 5 from 2026-12-28 to 2026-12-30.
 13. Forex prices. Measured 2026-12-30: Yahoo's forex highs and lows differ from TradingView's OANDA prices, by 1 to 4 pips on most candles and up to 22 pips on daily ones. Futures match to the tick. Keep Yahoo for forex, or switch the source for those 13 markets.
 14. Decided 2026-12-31 for "bigger" levels (Edwin: big touches, big gaps, relatively clean). Clear swings now counts the size of the pullback and the time between touches, and counts for 35% of the score. Lines up dropped to 15% because Yahoo's forex feed sometimes repeats a price, which gave fake perfect scores there. The USDCHF weekly equal high he circled went from 97th to 17th of 229. Still open: nearness to price. Edwin also said that level mattered because it was closer to price. The score does not look at distance, so the top of the list still holds weekly levels far from price. `market_status` has `last_price` and `atr_1h`, so the board can sort or filter by distance without a script change.
