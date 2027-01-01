@@ -48,13 +48,13 @@ Blue and red. Blue and amber was dropped on 2026-11-11.
 
 | Role | Colour |
 |---|---|
-| EQH (red) fill / text / tint | `#e5484d` / `#c62a2f` / `#ffe3e4` |
-| EQL (blue) fill / text / tint | `#1a7ff0` / `#0b62c4` / `#e3efff` |
+| EQH (blue) fill / text / tint | `#1a7ff0` / `#0b62c4` / `#e3efff` |
+| EQL (red) fill / text / tint | `#e5484d` / `#c62a2f` / `#ffe3e4` |
 | Navy | `#13233f` |
 | Deep | `#0b1424` |
 | Background candles | pale green `#93cf9b`, pale red `#f29aa5` |
 
-Decided 2026-12-31: the board and the emails show EQH in blue and EQL in red. That is the opposite way round from this landing page, which still shows EQH red and EQL blue. Edwin chose to leave the landing page as it is for now.
+Decided 2026-12-31: the board and the emails show EQH in blue and EQL in red. The landing page was swapped to match on 2026-12-31: EQH blue, EQL red. The tolerance demo and the "tapped" pill on the feature cards keep their red, since neither stands for a side.
 
 ## Logo
 
@@ -78,7 +78,7 @@ Approved 2026-11-17. On 2026-11-24 Edwin said to focus only on Depth and that he
 
 Sections, top to bottom:
 
-1. **Hero.** A quiet ASCII sea. The waterline marks the current price, with the equal-high and equal-low lines at the right. Two sharks and a few schools of fish drift across slowly. The only cursor effect is nearby fish easing aside.
+1. **Hero.** A quiet ASCII sea. The waterline marks the current price, with the equal-high and equal-low lines at the right. Added 2026-12-31: a picture of an inbox holding the new-levels emails sits at the right, just above the waterline, on screens 1000 pixels wide and up. Edwin chose it as option B from `web/design/hero-email-options.html`. Its rows are sample data, worded like `job/emails.py`. A small ASCII fishing boat with a line in the water sits on the waterline between the Buyside label and the inbox, and rides the water up on scroll. Colour added the same day, at Edwin's word that the hero was too black and white: a faint blue wash below the waterline, orange (`#e07f1f`) on the boat's flag, stripe and float and on one school of fish, and a yellow (`#d39b00`) coat on the fisherman. Orange and yellow are decoration only. Red and blue still mean low and high. Two sharks and a few schools of fish drift across slowly. The only cursor effect is nearby fish easing aside.
 2. **Ladder.** A sticky NQ card that changes over three scroll steps, with a still ASCII candlestick chart behind it. Candles are thin, green up and red down, like a TradingView chart. The chart marks the equal highs, then the equal lows, then the sweep.
 3. **Markets.** A one-row marquee, right to left, with asset class pills and a mark, symbol and plain name per market. It slows under the cursor.
 4. **On the board.** The heading and four tabs stay fixed on the left while four flat feature cards arrive one at a time on scroll. Demos: tolerance slider, typed search, status pills, a small candle chart with copy and open buttons.
@@ -141,7 +141,6 @@ Corners are 6px on controls and 8px on the chart. Fonts are still Geist and Geis
 
 ## Still open
 
-- The landing page shows EQH red and EQL blue, the opposite of the board and the emails. Whether it follows them is not decided.
 - The hero title.
 - Whether the whale and whole-page fish stay.
 - A phone layout for the board.

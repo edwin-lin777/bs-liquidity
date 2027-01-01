@@ -56,7 +56,7 @@ export function startLanding() {
 
   // ---- hero: a quiet sea. The waterline is the current price. The animals live on their own fixed layer (see swimmers). ----
   const hero = document.getElementById('top'), seaC = document.getElementById('sea'), picC = document.getElementById('pic');
-  const sea = ascii(seaC, ['#d93d42', '#b9c9e4', '#5c8fd6', '#2f6fd0', '#9aa4b2', '#16233f', '#0b62c4'], [0]);
+  const sea = ascii(seaC, ['#0b62c4', '#b9c9e4', '#5c8fd6', '#2f6fd0', '#9aa4b2', '#16233f', '#d93d42'], [0]);
   const PRICE = 21467.75, PER_ROW = 11;
   const fmt = (p) => (Math.round(p * 4) / 4).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const LEVELS = [[21705, 1], [21612.5, 1], [21480.25, 1], [21402.5, -1], [21318, -1], [21244.75, -1]];
@@ -74,6 +74,63 @@ export function startLanding() {
     pic.font = FINE;
     fw = pic.measureText('M').width || 4.2;
     fcols = Math.ceil(PW / fw) + 1; frows = Math.ceil(PH / FCH) + 1;
+    placeBoat();
+  }
+  // ---- fishing boat: it sits on the waterline in the gap between the Buyside label and the inbox picture, and
+  // rides the water up as you scroll. Drawn in greys like the sharks, then turned into characters. Not in the design. ----
+  const boat = { x: 0, w: 0 }, upEl = hero.querySelector('.wl .up'), mailEl = hero.querySelector('.mail');
+  const BOAT_INK = [TONE[0], TONE[1], TONE[2], '#e07f1f', '#d39b00'], WARM_KEY = 'rgb(70,200,0)', COAT_KEY = 'rgb(70,0,200)';
+  const B_HULL = new Path2D('M4 60L40 70L164 70L158 96C156 101 152 104 146 104L46 104C28 100 12 82 4 60Z');
+  function placeBoat() {
+    const left = hero.getBoundingClientRect().left, a = upEl ? upEl.getBoundingClientRect().right - left : 0;
+    const shown = mailEl && mailEl.offsetWidth > 0, b = shown ? mailEl.getBoundingClientRect().left - left : PW;
+    if (shown) { boat.w = clamp(b - a - 50, 0, 250); boat.x = (a + b) / 2; }
+    else { boat.w = clamp(PW * 0.3, 96, 170); boat.x = Math.max(a + boat.w / 2 + 30, PW * 0.62); }
+    // No room, no boat.
+    if (boat.w < 90 || boat.x + boat.w / 2 > PW - 8) boat.w = 0;
+  }
+  function paintBoat(t, surfPx) {
+    const w = boat.w, s = w / 200, yw = surfPx(boat.x), ang = Math.sin(t * 0.55) * 0.028;
+    const c0 = Math.floor((boat.x - w / 2) / fw) - 1, n = Math.ceil(w / fw) + 3, r0 = Math.floor((yw - 100 * s) / FCH) - 1, m = Math.ceil(116 * s / FCH) + 3;
+    if (sc.width !== n * 2 || sc.height !== m * 2) { sc.width = n * 2; sc.height = m * 2; }
+    const g = sg;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, sc.width, sc.height);
+    // Two scratch pixels per character each way. The boat's own drawing is 200 wide with the waterline at y = 96.
+    g.setTransform(2 / fw, 0, 0, 2 / FCH, -c0 * 2, -r0 * 2);
+    g.translate(boat.x, yw); g.rotate(ang); g.scale(s, s); g.translate(-100, -96);
+    g.lineCap = 'round';
+    g.strokeStyle = '#262626'; g.lineWidth = 4; g.beginPath(); g.moveTo(146, 60); g.lineTo(196, 22); g.stroke();
+    g.strokeStyle = '#1c1c1c'; g.lineWidth = 6; g.beginPath(); g.moveTo(104, 38); g.lineTo(104, 4); g.stroke();
+    g.fillStyle = WARM_KEY; g.beginPath(); g.moveTo(104, 3); g.lineTo(132, 10); g.lineTo(104, 18); g.fill();
+    g.fillStyle = '#161616'; g.fillRect(72, 33, 60, 7);
+    g.fillStyle = '#6e6e6e'; g.fillRect(78, 40, 48, 30);
+    g.strokeStyle = '#1c1c1c'; g.lineWidth = 3; g.strokeRect(78, 40, 48, 30);
+    g.fillStyle = '#fff'; g.fillRect(84, 46, 13, 11); g.fillRect(104, 46, 13, 11);
+    g.fillStyle = COAT_KEY; g.fillRect(137, 50, 13, 20);
+    g.fillStyle = '#222'; g.beginPath(); g.arc(143.5, 44, 5.5, 0, 7); g.fill();
+    const gr = g.createLinearGradient(0, 60, 0, 104);
+    gr.addColorStop(0, '#161616'); gr.addColorStop(1, '#5a5a5a');
+    g.fillStyle = gr; g.fill(B_HULL);
+    g.lineCap = 'butt'; g.strokeStyle = WARM_KEY; g.lineWidth = 8; g.beginPath(); g.moveTo(20, 80); g.lineTo(161, 80); g.stroke();
+    const img = g.getImageData(0, 0, n * 2, m * 2).data, W2 = n * 8, lines = BOAT_INK.map(() => new Array(n));
+    for (let r = 0; r < m; r++) {
+      for (const line of lines) line.fill(' ');
+      for (let c = 0; c < n; c++) {
+        const o = r * 2 * W2 + c * 8, lum = (img[o] + img[o + 4] + img[o + W2] + img[o + W2 + 4]) / 4, gn = (img[o + 1] + img[o + 5] + img[o + W2 + 1] + img[o + W2 + 5]) / 4, bl = (img[o + 2] + img[o + 6] + img[o + W2 + 2] + img[o + W2 + 6]) / 4, ch = RAMP[Math.min(9, Math.floor((255 - lum) / 25.6))];
+        if (ch !== ' ') lines[gn - lum > 45 ? 3 : bl - lum > 45 ? 4 : lum < 96 ? 2 : lum < 176 ? 1 : 0][c] = ch;
+      }
+      lines.forEach((line, k) => { const str = line.join(''); if (str.trim()) { pic.fillStyle = BOAT_INK[k]; pic.fillText(str, c0 * fw, (r0 + r) * FCH); } });
+    }
+    // The fishing line drops from the tip of the rod to a hook under the water.
+    const dx = 96 * s, dy = -74 * s, tx = boat.x + dx * Math.cos(ang) - dy * Math.sin(ang), ty = yw + dx * Math.sin(ang) + dy * Math.cos(ang), end = yw + clamp(PH * 0.17, 80, 140);
+    pic.fillStyle = TONE[1];
+    for (let y = ty + 5; y < end; y += FCH) pic.fillText('|', tx - fw / 2, y);
+    pic.font = '600 ' + FONT; pic.fillStyle = TONE[2];
+    pic.fillText('J', tx - 4, end - 2);
+    // the float, where the line meets the water
+    pic.fillStyle = BOAT_INK[3]; pic.fillText('o', tx - 3.4, surfPx(tx) - 9);
+    pic.font = FINE;
   }
   const S_BODY = new Path2D('M198 36C185 26 165 22 140 20L128 20L112 2C114 12 108 18 98 21C70 24 50 27 34 29L34 39C60 42 80 46 100 46L96 62C108 56 116 50 122 46C150 48 180 46 198 36Z');
   const S_TAIL = new Path2D('M40 28L8 4C14 22 16 30 18 34L6 56C18 48 28 42 40 40Z');
@@ -94,11 +151,18 @@ export function startLanding() {
   }
   function paintPic(t, base, surfPx) {
     pic.clearRect(0, 0, PW, PH);
+    // Not in the design: a faint blue that comes in below the waterline, so the water is not the page's off-white.
+    const wash = pic.createLinearGradient(0, base, 0, base + 110);
+    wash.addColorStop(0, 'rgba(26,127,240,0)'); wash.addColorStop(1, 'rgba(26,127,240,.1)');
+    pic.fillStyle = wash; pic.fillRect(0, base, PW, PH - base);
     pic.font = FINE; pic.textBaseline = 'top';
     const wave = new Map(), foam = new Map(), cell = (m, r, c, ch) => { let a = m.get(r); if (!a) m.set(r, a = new Array(fcols).fill(' ')); a[c] = ch; };
-    for (let c = 0; c < fcols; c++) { const r = Math.round(surfPx(c * fw) / FCH); cell(wave, r, c, '~'); if (c % 3 === 0) cell(foam, r + 1, c, '.'); }
+    // The water is left out under the hull, so the boat reads as sitting in it.
+    const h0 = boat.w ? Math.floor((boat.x - 0.37 * boat.w) / fw) : -1, h1 = boat.w ? Math.ceil((boat.x + 0.3 * boat.w) / fw) : -1;
+    for (let c = 0; c < fcols; c++) { if (c > h0 && c < h1) continue; const r = Math.round(surfPx(c * fw) / FCH); cell(wave, r, c, '~'); if (c % 3 === 0) cell(foam, r + 1, c, '.'); }
     pic.fillStyle = TONE[1]; for (const [r, a] of wave) pic.fillText(a.join(''), 0, r * FCH);
     pic.fillStyle = TONE[0]; for (const [r, a] of foam) pic.fillText(a.join(''), 0, r * FCH);
+    if (boat.w) paintBoat(t, surfPx);
   }
   function drawSea(A, t) {
     const dt = clamp(t - lastT, 0.001, 0.05);
@@ -193,7 +257,7 @@ export function startLanding() {
   // ---- swimmers: fish, two sharks and one whale share one fixed layer, so they stay with you down the whole page.
   // They keep below the waterline while the hero is on screen and above the sand at the bottom. ----
   const swC = document.getElementById('swim'), swx = swC.getContext('2d'), wsc = document.createElement('canvas'), wsg = wsc.getContext('2d', { willReadFrequently: true });
-  const LIGHT = [[157, 183, 220], [79, 127, 196], [22, 35, 63]], DARK = [[44, 70, 116], [93, 127, 178], [169, 191, 226]], FISH = [[47, 111, 208], [199, 211, 230]];
+  const LIGHT = [[157, 183, 220], [79, 127, 196], [22, 35, 63]], DARK = [[44, 70, 116], [93, 127, 178], [169, 191, 226]], FISH = [[47, 111, 208], [199, 211, 230]], FISH_WARM = [[224, 127, 31], [247, 186, 110]];
   let SWW = 0, SWH = 0, sfw = 4.2, scols = 0, srows = 0, swT = 0;
   // x: where it starts across the page, d: how deep it swims, v: pixels a second, k: size
   const bigs = [{ whale: 0, x: 0.72, d: 0.06, dir: 1, v: 22, k: 1 }, { whale: 0, x: 0.8, d: 0.97, dir: -1, v: 15, k: 0.68 }, { whale: 1, x: 0.56, d: 0.56, dir: -1, v: 10, k: 1 }];
@@ -213,7 +277,7 @@ export function startLanding() {
   function seedSea() {
     shoal = [];
     [[0.1, 1, 12], [0.38, -1, 9], [0.68, 1, 8], [0.94, -1, 10]].forEach(([d, dir, v], si) => {
-      for (let i = 0, n = SWW < 700 ? 3 : 5; i < n; i++) shoal.push({ x: ((si * 0.37 + 0.14) % 1) * SWW - dir * (i * 44 + (i * 37) % 19), d: d + ((i * 7) % 5 - 2) * 0.016, dir, v: v + (i % 3) * 0.8, big: si === 1 && i === 0, par: 0.05 + si * 0.02, ox: 0, oy: 0 });
+      for (let i = 0, n = SWW < 700 ? 3 : 5; i < n; i++) shoal.push({ x: ((si * 0.37 + 0.14) % 1) * SWW - dir * (i * 44 + (i * 37) % 19), d: d + ((i * 7) % 5 - 2) * 0.016, dir, v: v + (i % 3) * 0.8, big: si === 1 && i === 0, warm: si === 2, par: 0.05 + si * 0.02, ox: 0, oy: 0 });
     });
   }
   const W_BODY = new Path2D('M78 72C120 62 170 44 230 34C290 26 345 30 378 50C392 60 396 72 390 80C372 104 330 122 280 124C220 124 150 104 78 80Z');
@@ -270,7 +334,8 @@ export function startLanding() {
         for (let k = 0; k < 3; k++) { const str = lines[k].join(''); if (str.trim()) { swx.fillStyle = blend(LIGHT[k], DARK[k]); swx.fillText(str, c0 * sfw, (r0 + r) * FCH); } }
       }
     }
-    swx.globalAlpha = 1; swx.font = '600 ' + FONT; swx.fillStyle = blend(FISH[0], FISH[1]);
+    swx.globalAlpha = 1; swx.font = '600 ' + FONT;
+    const cool = blend(FISH[0], FISH[1]), warm = blend(FISH_WARM[0], FISH_WARM[1]);
     const ease = 1 - Math.exp(-dt / 0.4), span = Math.max(40, H - 40);
     for (const fi of shoal) {
       fi.x += fi.dir * fi.v * dt;
@@ -287,13 +352,14 @@ export function startLanding() {
       }
       fi.ox += (tx - fi.ox) * ease; fi.oy += (ty - fi.oy) * ease;
       swx.globalAlpha = clamp(Math.min(yy, span - yy) / 20, 0, 1);
+      swx.fillStyle = fi.warm ? warm : cool;
       swx.fillText(fi.big ? (fi.dir > 0 ? '><(((*>' : '<*)))><') : (fi.dir > 0 ? '><>' : '<><'), fi.x + fi.ox, y + fi.oy);
     }
     swx.globalAlpha = 1;
   }
 
   // ---- candles: a still ASCII chart behind the ladder. It is redrawn only when the step changes. ----
-  const cdl = ascii(document.getElementById('cdl'), ['#93cf9b', '#f29aa5', '#e5484d', '#f2b0b3', '#1a7ff0', '#a6c9f5', '#8b95a5', '#43a64d']);
+  const cdl = ascii(document.getElementById('cdl'), ['#93cf9b', '#f29aa5', '#1a7ff0', '#a6c9f5', '#e5484d', '#f2b0b3', '#8b95a5', '#43a64d']);
   // The series is built to fit however many candles the screen has room for: three equal highs, three equal lows,
   // then one candle that wicks through the highs.
   const candleSeries = (() => {
@@ -409,7 +475,7 @@ export function startLanding() {
       out += '<line x1="' + x + '" x2="' + x + '" y1="' + y(hi) + '" y2="' + y(lo) + '" stroke="' + col + '" stroke-width="1.4"/><rect x="' + (x - 3.5) + '" y="' + y(Math.max(o, c)) + '" width="7" height="' + Math.max(1.5, Math.abs(y(o) - y(c))) + '" fill="' + col + '"/>';
       prev = c;
     }
-    out += '<line x1="' + (gap * (peaks[0] + 1) - 8) + '" x2="' + (W - 70) + '" y1="' + (y(76) - 3) + '" y2="' + (y(76) - 3) + '" stroke="#ff8589" stroke-width="1.5" stroke-dasharray="4 4"/><text x="' + (W - 64) + '" y="' + (y(76) + 1) + '" fill="#ff9a9e" style="font-family:var(--font-geist-mono),monospace" font-size="10.5">21,480.25</text>';
+    out += '<line x1="' + (gap * (peaks[0] + 1) - 8) + '" x2="' + (W - 70) + '" y1="' + (y(76) - 3) + '" y2="' + (y(76) - 3) + '" stroke="#6eaaff" stroke-width="1.5" stroke-dasharray="4 4"/><text x="' + (W - 64) + '" y="' + (y(76) + 1) + '" fill="#9cc4f6" style="font-family:var(--font-geist-mono),monospace" font-size="10.5">21,480.25</text>';
     el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     el.innerHTML = out;
   }

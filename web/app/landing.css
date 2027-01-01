@@ -6,7 +6,7 @@
 @keyframes rise{from{opacity:0;transform:translateY(28px)}}
 
 .lp{
-  --bg:#f6f7f9;--panel:#fff;--row:#eff1f4;--line:#dfe3e8;--ink:#121826;--mut:#5b6472;--hi:#e5484d;--hi-t:#c62a2f;--hi-bg:#ffe3e4;--lo:#1a7ff0;--lo-t:#0b62c4;--lo-bg:#e3efff;--navy:#13233f;--deep:#0b1424;--soft:#c7d3e6;--mono:var(--font-geist-mono),ui-monospace,SFMono-Regular,Menlo,monospace;
+  --bg:#f6f7f9;--panel:#fff;--row:#eff1f4;--line:#dfe3e8;--ink:#121826;--mut:#5b6472;--hi:#1a7ff0;--hi-t:#0b62c4;--hi-bg:#e3efff;--lo:#e5484d;--lo-t:#c62a2f;--lo-bg:#ffe3e4;--navy:#13233f;--deep:#0b1424;--soft:#c7d3e6;--mono:var(--font-geist-mono),ui-monospace,SFMono-Regular,Menlo,monospace;
   /* The page background deepens with scroll: the script rewrites these four. They sit here, not on <body> as in
      the design, because Next keeps this page in the background after "Open the board" and body rules would leak. */
   --pg:#f6f7f9;--pg-ink:#121826;--pg-mut:#5b6472;--pg-line:#dfe3e8;background:var(--pg);min-height:100vh;
@@ -29,7 +29,7 @@
   .dm{width:8px;height:8px;border-radius:50%;flex:none}.dm.a{background:var(--hi)}.dm.b{background:var(--lo)}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;font-size:15px;transition:background .2s,transform .2s,box-shadow .2s}
-  .btn:hover{background:var(--lo-t);transform:translateY(-1px)}
+  .btn:hover{background:var(--hi-t);transform:translateY(-1px)}
   .btn.line{background:rgba(246,247,249,.82);color:var(--ink);box-shadow:inset 0 0 0 1px #c9d0d9}
   .btn.line:hover{background:#fff}
   .btn.white{background:#fff;color:var(--deep)}
@@ -62,7 +62,7 @@
   .hero .wrap > *{pointer-events:auto}
   .hero .eye{color:var(--mut)}
   .hero h1{font-size:clamp(38px,5.4vw,70px);font-weight:600;letter-spacing:-.04em;line-height:1.03;text-shadow:0 0 18px var(--pg),0 0 6px var(--pg)}
-  .hero h1 span{color:var(--lo-t)}
+  .hero h1 span{color:var(--hi-t)}
   .hero p.sub{font-size:18px;line-height:1.5;max-width:420px;text-shadow:0 0 12px var(--pg),0 0 4px var(--pg)}
   .cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
   .tip{position:absolute;right:28px;bottom:22px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.88);font:400 11px var(--mono);letter-spacing:.06em;color:var(--navy)}
@@ -116,7 +116,7 @@
   .mark i{display:grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:50%;font:600 14px/1 var(--font-geist-sans),system-ui,sans-serif;font-style:normal;background:var(--pg-ink);color:var(--pg);transition:background .25s}
   .mark i + i{margin-left:-9px;background:var(--pg);color:var(--pg-ink);box-shadow:0 0 0 2px var(--pg),inset 0 0 0 1.5px var(--pg-ink)}
   .mark.sq i{border-radius:10px;font-size:12px;letter-spacing:-.01em}
-  .mkt:hover .mark i:first-child{background:var(--lo-t)}
+  .mkt:hover .mark i:first-child{background:var(--hi-t)}
   .nm{display:flex;flex-direction:column;gap:3px}
   .nm b{font-size:23px;font-weight:600;letter-spacing:-.03em;line-height:1}
   .nm small{font:400 11px/1 var(--mono);color:var(--pg-mut)}
@@ -147,8 +147,8 @@
   .fc .demo{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px}
   .fc .veil{position:absolute;inset:0;z-index:2;border-radius:inherit;background:#0a1120;opacity:var(--dim,0);pointer-events:none}
   .fc .tol{height:132px}
-  .fc .chip.hi{background:rgba(255,120,126,.2);color:#ff9a9e}
-  .fc .chip.lo{background:rgba(110,170,255,.18);color:#9cc4f6}
+  .fc .chip.hi{background:rgba(110,170,255,.18);color:#9cc4f6}
+  .fc .chip.lo{background:rgba(255,120,126,.2);color:#ff9a9e}
   .hits{display:flex;flex-direction:column;gap:8px;min-height:100px;transition:opacity .35s}
   .hits .st + .st{margin-top:0}
   .mini{display:block;width:100%;height:92px;border-radius:12px;background:rgba(255,255,255,.04)}
@@ -195,6 +195,36 @@
   @media (max-width:760px){.links{display:none}.acts .ghost{display:none}.hero .wrap{padding-bottom:410px}}
   @media (max-width:760px){.mk .wrap{flex-direction:column}.mk .eye{width:auto;border:0;padding:28px 0 0}.tick{padding:22px 0 30px}}
   .hero h1.nm{font-size:clamp(25px,2.8vw,35px);font-weight:600;letter-spacing:-.03em;line-height:1.1;color:var(--ink)}.hero .cap{font:400 13px var(--mono);color:var(--mut);margin-top:-12px;text-shadow:0 0 8px var(--pg)}.hero .wrap{position:static}.hero .cta{gap:20px}.tl{font-size:15px;font-weight:500;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#b3bcc9}.tl:hover{text-decoration-color:var(--ink)}.wl{position:absolute;left:max(32px,calc(50% - 528px));top:var(--wl,50%);pointer-events:none}.wl p{position:absolute;left:0;margin:0;white-space:nowrap;text-shadow:0 0 10px var(--pg),0 0 5px var(--pg),0 0 2px var(--pg)}.wl .up{bottom:26px}.wl .dn{top:26px}.wl b{font-size:clamp(21px,2.3vw,29px);font-weight:600;letter-spacing:-.03em}.wl .up b{color:var(--hi-t)}.wl .dn b{color:var(--lo-t)}.wl span{font:400 13px var(--mono);color:var(--mut);margin-left:12px}.wl .px{top:-10px;font:500 13px/20px var(--mono);color:var(--ink);background:var(--pg);padding-right:10px;text-shadow:none}.wl .px i{font-style:normal;color:var(--mut);margin-right:8px}@media (max-width:699px){.hero{--wl:70%}}.eye{letter-spacing:0;text-transform:none;font:500 13px var(--mono)}.picks button{font:500 14px var(--font-geist-sans),system-ui,sans-serif;letter-spacing:0;text-transform:none}.hd .no{display:none}.step{gap:10px}
+
+  /* Not in the design. The hero's right side: a picture of an inbox holding the new-levels emails, sitting just
+     above the waterline. Chosen 2026-12-31 from design/hero-email-options.html (option B). */
+  .mail{display:none;position:absolute;right:max(32px,calc(50% - 528px));bottom:calc(100% - var(--wl,50%) + 34px);width:470px;border-radius:18px;background:var(--panel);color:#15181c;overflow:hidden;box-shadow:0 0 0 1px rgba(18,24,38,.07),0 1px 2px rgba(18,24,38,.05),0 24px 48px -28px rgba(19,35,63,.45)}
+  .hero .wrap > .mail{pointer-events:none}
+  @media (min-width:1000px){.mail{display:block}}
+  .mbar{display:flex;align-items:center;gap:7px;height:42px;padding:0 16px;background:#fafbfc;border-bottom:1px solid var(--row)}
+  .mbar i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+  .mbar b{margin-left:8px;font-size:13px;font-weight:600}
+  .mbar span{display:inline-flex;align-items:center;height:20px;margin-left:auto;padding:0 8px;border-radius:999px;background:var(--hi-bg);color:var(--hi-t);font:500 11px var(--mono)}
+  .mrow{display:flex;gap:12px;padding:13px 16px 14px;border-top:1px solid var(--row)}
+  .mbar + .mrow{border-top:0}
+  .mrow.new{box-shadow:inset 3px 0 0 var(--hi)}
+  .mav{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#c5cedb}
+  .mrow.new .mav{background:#0090ff}
+  .mav svg{width:21px;height:21px}
+  .mtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .mtop{display:flex;align-items:baseline;justify-content:space-between;font-size:13.5px;line-height:18px;color:#5d646d}
+  .mtop b{font-weight:400}
+  .mtop span{font:400 11.5px var(--mono)}
+  .msj{font-size:14px;line-height:19px;color:#3c434d}
+  .mpv{font-size:13px;line-height:18px;color:#5d646d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mpv .msj{margin-right:9px}
+  .mrow.new .mtop b,.mrow.new .msj{font-weight:600;color:#15181c}
+  .mlv{display:flex;gap:6px;padding-top:5px}
+  .mlv span{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line);font:400 11.5px var(--mono);color:#5d646d;white-space:nowrap}
+  .mlv b{font-weight:600;color:#15181c}
+  .mlv em{font-style:normal;font-weight:600}
+  .mlv .hi{color:var(--hi-t)}
+  .mlv .lo{color:var(--lo-t)}
 
   /* Not in the design, which played motion for everyone. */
   @media (prefers-reduced-motion: reduce){

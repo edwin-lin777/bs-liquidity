@@ -33,6 +33,17 @@ function Mark({ ink, water }: { ink: string; water: string }) {
   );
 }
 
+// The hero's picture of an inbox holding the new-levels emails. Sample data, worded the way job/emails.py words it.
+const INBOX_NEW = [
+  ["NQ", "1H", "EQH"],
+  ["EURUSD", "4H", "EQH"],
+  ["SI", "4H", "EQL"],
+] as const;
+const INBOX_OLDER = [
+  ["Yesterday", "New level: GC 15m EQL", "GC 15m EQL 2,651.4 −8 ticks score 72"],
+  ["Mon", "2 new levels: ES, GBPUSD", "ES 4H EQL 5,862.25 −31 handles score 74; GBPUSD 1H EQH 1.29650 +22 pips score 71"],
+] as const;
+
 // The cards stack as you scroll. --i is each card's place in the stack.
 const place = (i: number) => ({ "--i": i }) as CSSProperties;
 
@@ -101,6 +112,60 @@ export default function Home() {
               <b>Sellside</b>
               <span>stops below equal lows</span>
             </p>
+          </div>
+          <div
+            className="mail in d3"
+            role="img"
+            aria-label="An inbox with an unread email from BS Liquidity: 3 new levels on NQ, EURUSD and SI"
+          >
+            <div className="mbar">
+              <i />
+              <i />
+              <i />
+              <b>Inbox</b>
+              <span>1 new</span>
+            </div>
+            <div className="mrow new">
+              <span className="mav">
+                <Mark ink="#ffffff" water="#ffffff" />
+              </span>
+              <div className="mtx">
+                <div className="mtop">
+                  <b>BS Liquidity</b>
+                  <span>now</span>
+                </div>
+                <div className="msj">3 new levels: NQ, EURUSD, SI</div>
+                <div className="mpv">
+                  NQ 1H EQH 21,612.50 +145 handles score 81; EURUSD 4H EQH 1.08420 +17 pips score 76 and 1 more
+                </div>
+                <div className="mlv">
+                  {INBOX_NEW.map(([market, timeframe, side]) => (
+                    <span key={market}>
+                      <b>{market}</b>
+                      {timeframe}
+                      <em className={side === "EQH" ? "hi" : "lo"}>{side}</em>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {INBOX_OLDER.map(([when, subject, preview]) => (
+              <div className="mrow" key={when}>
+                <span className="mav">
+                  <Mark ink="#ffffff" water="#ffffff" />
+                </span>
+                <div className="mtx">
+                  <div className="mtop">
+                    <b>BS Liquidity</b>
+                    <span>{when}</span>
+                  </div>
+                  <div className="mpv">
+                    <span className="msj">{subject}</span>
+                    {preview}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
