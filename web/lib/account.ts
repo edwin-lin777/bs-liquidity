@@ -2,7 +2,8 @@
 import type { Timeframe } from "./data";
 import { db } from "./supabase";
 
-export type Account = { email: string };
+/** `name` and `picture` come from Google. Someone who signed in by email link has neither. */
+export type Account = { email: string; name: string | null; picture: string | null };
 
 export type Clean = "super" | "decent" | "kinda";
 export type EmailSettings = { daily: boolean; new_levels: boolean; timeframes: Timeframe[]; clean: Clean };
@@ -49,7 +50,14 @@ export function watchAccount(onChange: (account: Account | null) => void) {
     const email = session?.user.email ?? null;
     if (email === last) return;
     last = email;
-    onChange(email ? { email } : null);
+    // What Google told Supabase about the person. The two spellings of each are both in use.
+    const told = session?.user.user_metadata ?? {};
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    onChange(
+      email
+        ? { email, name: text(told.full_name) ?? text(told.name), picture: text(told.avatar_url) ?? text(told.picture) }
+        : null,
+    );
   });
   return () => data.subscription.unsubscribe();
 }

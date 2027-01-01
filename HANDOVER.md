@@ -96,7 +96,7 @@ The secret key and the Resend key never go in `web/`. Without `web/.env.local` t
 
 ## 4. How the emails work
 
-- Emails are optional. A signed-in user presses "Get emails" on the board and picks markets in that dialog. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
+- Emails are optional. A signed-in user opens the cog at the top right of the board, then "Email settings", and picks markets in that dialog. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
 - Nobody gets more than one levels email a day. The `emails` table allows one row per user per day, so the database enforces it.
 - A new user also gets one welcome email, once.
 - What counts as "new" is judged on the database's clock, not the computer's.
@@ -113,7 +113,7 @@ The secret key and the Resend key never go in `web/`. Without `web/.env.local` t
 | `SITE_URL` and `EMAIL_FROM` for the live emails are written in `emails.yml`, not in GitHub's variables | They are not secrets, and this way they can be read and changed in the repo |
 | The board is cached for one minute (`web/app/board/page.tsx`) | A change in the database can take a minute to show |
 
-Colours: the board and the emails show equal highs in blue and equal lows in red. The landing page still shows them the other way round. Edwin chose to leave it for now.
+Colours: the board and the emails show equal highs in blue and equal lows in red. The landing page matches since 2026-12-31. Its hero also shows a picture of an inbox with the new-levels emails on the right, and an ASCII fishing boat on the waterline.
 
 On the desktop PC only: Windows still treats Vancouver as 8 hours behind UTC in winter, but B.C. has been 7 hours behind all year since March 2026. So the clock shows the right time and that PC's idea of UTC is an hour ahead. Timestamps printed by scripts run there are an hour off. The live runs on GitHub are not affected.
 
@@ -132,7 +132,6 @@ Edwin's decisions, still open:
 | Item | Note |
 |---|---|
 | Is 60 the right line for Super clean | Set from his verdicts on nine example charts, `web/design/clean-examples.html`. His answers allow 58 to 64 |
-| The landing page colours | See section 5 |
 | The reason line in the board's side panel | Its cut-offs (70 and 40) were set for an older score |
 | A steadier identity for a level in the scan | See section 4 |
 | The closeness filter in the emails too | It is on the board only |
@@ -152,4 +151,5 @@ To cut that down, the wall also asks Google for its one-click prompt ("Continue 
 Not proven yet:
 
 - Saving an email choice from the dialog while signed in.
+- The settings cog, its menu and the emails on and off switch (added 2026-12-31). They pass the type check and were checked as a still picture, but nobody has used them signed in yet.
 - Edwin's Supabase "Site URL" and "Redirect URLs" settings. He set them. They cannot be read from outside.

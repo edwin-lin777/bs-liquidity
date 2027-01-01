@@ -100,7 +100,7 @@ This matters for the link in "Email me a link", which must lead back to the boar
 1. Sign up at `resend.com` with the BS Liquidity email.
 2. **API Keys**, **Create API Key**. Copy it. It starts with `re_`.
 3. Open `.env` at the top of the repo and paste it after `RESEND_API_KEY=`.
-4. On the board, press **Get emails**, sign in with Google using the same address as your Resend account, and pick a few markets.
+4. On the board, sign in with Google using the same address as your Resend account, then open the cog at the top right, press **Email settings**, and pick a few markets.
 5. Run this from the repo folder:
 
 ```powershell

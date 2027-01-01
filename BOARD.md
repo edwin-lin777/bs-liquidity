@@ -26,6 +26,8 @@ Added 2026-12-31: a closeness filter on the board's filter bar (Any distance, Su
 
 Added 2026-12-31: the board needs a sign-in. A signed-out visitor sees it blurred behind a sign-in box that cannot be closed. One Google sign-in and the box is gone and the board is theirs. Anyone already signed in to Google in their browser also gets Google's one-click prompt, so they need not go through the button. Emails are a separate, optional step behind the "Get emails" button, which opens the same market and choices dialog as before. It is a soft wall, Edwin's choice: it hides the page, and the levels stay readable from the database with the public key. "Email me a link" is hidden (`EMAIL_LINK_WORKS` in `web/app/board/Emails.tsx`) until Resend is Supabase's mail sender, so for now sign-in is Google only.
 
+Added 2026-12-31: a settings menu. A cog sits at the right of the top bar. It opens a small menu with the user's Google photo (or the first letter of their name), name and email, then "Email settings" and "Sign out". "Email settings" opens the email dialog, which now has an on and off switch at the top. The "Get emails" button in the top bar is gone, at Edwin's word: the cog is the one way in. Off is saved as neither "when" choice in `email_settings`, which `job/emails.py` already reads as no email, so the markets are kept and no table changed.
+
 The board reads the real tables through `web/lib/supabase.ts` once `web/.env.local` holds the publishable key. Without it the board shows made-up levels and says "Sample data".
 
 The sections below describe the first board, saved 2026-11-10.

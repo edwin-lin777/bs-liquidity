@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { START_SETTINGS, getEmailMarkets, getEmailSettings, hasStoredSession, watchAccount } from "@/lib/account";
+import { START_SETTINGS, getEmailMarkets, getEmailSettings, hasStoredSession, signOut, watchAccount } from "@/lib/account";
 import type { Account, EmailSettings } from "@/lib/account";
 import { IS_SAMPLE, getCandles } from "@/lib/data";
 import type { Candle, Level, Market, MarketStatus, Side, Timeframe } from "@/lib/data";
@@ -306,6 +306,32 @@ function useNow() {
 // For a value that is read once and never changes while the page is open.
 const never = () => () => {};
 
+function CogIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
+
+/** The Google photo, or the first letter of the name when there is no photo or it will not load. */
+function Avatar({ account, size }: { account: Account; size: number }) {
+  const [failed, setFailed] = useState(false);
+  if (account.picture && !failed) {
+    return (
+      // A plain <img>: the photo is on Google's servers, which next/image would have to be told to trust.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="av" src={account.picture} alt="" width={size} height={size} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+    );
+  }
+  return (
+    <span className="av" style={{ width: size, height: size, fontSize: size * 0.43 }} aria-hidden="true">
+      {(account.name ?? account.email).trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 type View = {
   group: string;
   timeframes: Timeframe[];
@@ -434,6 +460,27 @@ export default function Board({
   const [settings, setSettings] = useState<EmailSettings>(START_SETTINGS);
   const [emails, setEmails] = useState<EmailStep | null>(null);
   const emailsButton = useRef<HTMLButtonElement>(null);
+  // Markets can be saved while emails are switched off: then neither "when" choice is set.
+  const emailsOn = picks.length > 0 && (settings.daily || settings.new_levels);
+  const [menu, setMenu] = useState(false);
+  const accountBox = useRef<HTMLDivElement>(null);
+
+  // The account menu closes on a click anywhere else, and on Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!accountBox.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
 
   useEffect(
     () =>
@@ -527,17 +574,54 @@ export default function Board({
             onChange={(e) => change({ search: e.target.value, limit: ROWS_PER_PAGE })}
           />
         </label>
-        <button
-          type="button"
-          ref={emailsButton}
-          className={picks.length ? "eml on" : "eml"}
-          onClick={() => setEmails(account || picks.length ? "markets" : "sign")}
-        >
-          {picks.length ? `Emails on · ${picks.length}` : "Get emails"}
-        </button>
         <a className="gh" href={GITHUB_URL} target="_blank" rel="noopener">
           GitHub ↗
         </a>
+        {/* On made-up data nobody is signed in, but the cog stays so the email settings can still be previewed. */}
+        {(account || IS_SAMPLE) && (
+          <div className="acct" ref={accountBox}>
+            <button type="button" ref={emailsButton} className="cog" aria-label="Settings" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              <CogIcon />
+            </button>
+            {menu && (
+              <div className="amenu" role="menu">
+                {account && (
+                  <div className="ahead">
+                    <Avatar account={account} size={36} />
+                    <span>
+                      <b>{account.name ?? account.email.split("@")[0]}</b>
+                      <small>{account.email}</small>
+                    </span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    setEmails("markets");
+                  }}
+                >
+                  Email settings
+                  <small>{emailsOn ? `On · ${picks.length} ${picks.length === 1 ? "market" : "markets"}` : "Off"}</small>
+                </button>
+                {account && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false);
+                      // The board hears about it and puts the sign-in box back up.
+                      signOut().catch(() => {});
+                    }}
+                  >
+                    Sign out
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       <div className="tools" inert={locked}>

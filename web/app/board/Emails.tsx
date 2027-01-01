@@ -1,6 +1,6 @@
 "use client";
 
-// The "Get emails" dialog: sign in, pick markets, done. Source: design/board-desk.html.
+// The sign-in box and the "Email settings" dialog: sign in, pick markets, done. Source: design/board-desk.html.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -88,7 +88,12 @@ export default function Emails({
 }) {
   const [step, setStep] = useState(start);
   const [picked, setPicked] = useState(() => (saved.length ? saved : starred));
-  const [settings, setSettings] = useState(savedSettings);
+  // Off is saved as neither "when" choice, which job/emails.py reads as no email. Here the choice is kept, so
+  // switching back on shows one.
+  const [settings, setSettings] = useState(() =>
+    savedSettings.daily || savedSettings.new_levels ? savedSettings : { ...savedSettings, daily: true },
+  );
+  const [on, setOn] = useState(() => !saved.length || savedSettings.daily || savedSettings.new_levels);
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -143,11 +148,14 @@ export default function Emails({
 
   const save = () =>
     attempt(async () => {
+      const choices = on ? settings : { ...settings, daily: false, new_levels: false };
+      // Someone who never had emails and leaves them off saves no markets, so no welcome email goes out.
+      const kept = on || saved.length ? picked : [];
       if (!sample) {
-        await saveEmailMarkets(picked);
-        await saveEmailSettings(settings);
+        await saveEmailMarkets(kept);
+        await saveEmailSettings(choices);
       }
-      onSaved(picked, settings);
+      onSaved(kept, choices);
       go("done");
     });
 
@@ -184,7 +192,7 @@ export default function Emails({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ob" ref={box} role="dialog" aria-modal="true" aria-label={step === "sign" ? "Sign in" : "Get emails"} style={{ "--w": WIDTH[step] } as CSSProperties}>
+      <div className="ob" ref={box} role="dialog" aria-modal="true" aria-label={step === "sign" ? "Sign in" : "Email settings"} style={{ "--w": WIDTH[step] } as CSSProperties}>
         {step === "sign" && (
           <>
             <span className="word">
@@ -238,92 +246,101 @@ export default function Emails({
         {step === "markets" && (
           <>
             <div>
-              <h2>Which markets?</h2>
+              <h2>Email settings</h2>
               <p>
                 Pick the markets, then how you want the emails. Never more than one email a day. Your starred
                 markets are ticked.
               </p>
             </div>
-            {groups.map((group) => {
-              const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
-              const all = list.every((symbol) => picked.includes(symbol));
-              return (
-                <div className="grp" key={group}>
+            <button type="button" className="sw" role="switch" aria-checked={on} onClick={() => setOn(!on)}>
+              <span>
+                <b>Email notifications</b>
+                <small>{on ? "On" : "Off. Your markets are kept for when you turn them back on."}</small>
+              </span>
+              <i />
+            </button>
+            <div className={on ? "set" : "set off"} inert={!on}>
+              {groups.map((group) => {
+                const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
+                const all = list.every((symbol) => picked.includes(symbol));
+                return (
+                  <div className="grp" key={group}>
+                    <div className="gname">
+                      <span>{group}</span>
+                      <button type="button" onClick={() => toggle(list, !all)}>
+                        {all ? "None" : "All"}
+                      </button>
+                    </div>
+                    <div className="chips">
+                      {markets
+                        .filter((m) => m.market_group === group)
+                        .map((m) => (
+                          <button
+                            type="button"
+                            className="chip"
+                            key={m.symbol}
+                            aria-pressed={picked.includes(m.symbol)}
+                            onClick={() => toggle([m.symbol], !picked.includes(m.symbol))}
+                          >
+                            <MarketIcon symbol={m.symbol} />
+                            {m.symbol}
+                            {!m.name.includes(" / ") && <small>{m.name}</small>}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="opts">
+                <div className="grp">
                   <div className="gname">
-                    <span>{group}</span>
-                    <button type="button" onClick={() => toggle(list, !all)}>
-                      {all ? "None" : "All"}
-                    </button>
+                    <span>When</span>
                   </div>
                   <div className="chips">
-                    {markets
-                      .filter((m) => m.market_group === group)
-                      .map((m) => (
-                        <button
-                          type="button"
-                          className="chip"
-                          key={m.symbol}
-                          aria-pressed={picked.includes(m.symbol)}
-                          onClick={() => toggle([m.symbol], !picked.includes(m.symbol))}
-                        >
-                          <MarketIcon symbol={m.symbol} />
-                          {m.symbol}
-                          {!m.name.includes(" / ") && <small>{m.name}</small>}
-                        </button>
-                      ))}
+                    <button type="button" className="chip one" aria-pressed={everyDay} onClick={() => setWhen(true)}>
+                      Every day
+                    </button>
+                    <button type="button" className="chip one" aria-pressed={!everyDay} onClick={() => setWhen(false)}>
+                      Only when a new level appears
+                    </button>
                   </div>
                 </div>
-              );
-            })}
-            <div className="opts">
-              <div className="grp">
-                <div className="gname">
-                  <span>When</span>
+                <div className="grp">
+                  <div className="gname">
+                    <span>Timeframes</span>
+                  </div>
+                  <div className="chips">
+                    {TIMEFRAMES.map((tf) => (
+                      <button type="button" className="chip" key={tf} aria-pressed={settings.timeframes.includes(tf)} onClick={() => toggleTimeframe(tf)}>
+                        {TF_LABEL[tf]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="chips">
-                  <button type="button" className="chip one" aria-pressed={everyDay} onClick={() => setWhen(true)}>
-                    Every day
-                  </button>
-                  <button type="button" className="chip one" aria-pressed={!everyDay} onClick={() => setWhen(false)}>
-                    Only when a new level appears
-                  </button>
-                </div>
-              </div>
-              <div className="grp">
-                <div className="gname">
-                  <span>Timeframes</span>
-                </div>
-                <div className="chips">
-                  {TIMEFRAMES.map((tf) => (
-                    <button type="button" className="chip" key={tf} aria-pressed={settings.timeframes.includes(tf)} onClick={() => toggleTimeframe(tf)}>
-                      {TF_LABEL[tf]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="grp">
-                <div className="gname">
-                  <span>How clean</span>
-                </div>
-                <div className="chips">
-                  {CLEAN.map(([value, label]) => (
-                    <button
-                      type="button"
-                      className="chip one"
-                      key={value}
-                      aria-pressed={settings.clean === value}
-                      onClick={() => setSettings((now) => ({ ...now, clean: value }))}
-                    >
-                      {label}
-                      <small>{CLEAN_SCORE[value] ? `score ${CLEAN_SCORE[value]}+` : "every level"}</small>
-                    </button>
-                  ))}
+                <div className="grp">
+                  <div className="gname">
+                    <span>How clean</span>
+                  </div>
+                  <div className="chips">
+                    {CLEAN.map(([value, label]) => (
+                      <button
+                        type="button"
+                        className="chip one"
+                        key={value}
+                        aria-pressed={settings.clean === value}
+                        onClick={() => setSettings((now) => ({ ...now, clean: value }))}
+                      >
+                        {label}
+                        <small>{CLEAN_SCORE[value] ? `score ${CLEAN_SCORE[value]}+` : "every level"}</small>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+              {!everyDay && settings.timeframes.includes("15m") && (
+                <p className="fine">The email goes out once a day, so a new 15m level can be gone before you read it.</p>
+              )}
             </div>
-            {!everyDay && settings.timeframes.includes("15m") && (
-              <p className="fine">The email goes out once a day, so a new 15m level can be gone before you read it.</p>
-            )}
             {account && (
               <p className="who">
                 Signed in as {account.email}.
@@ -333,12 +350,12 @@ export default function Emails({
               </p>
             )}
             <div className="foot">
-              <span className="cntm">{count(picked.length)}</span>
+              <span className="cntm">{on ? count(picked.length) : "Emails off"}</span>
               <button type="button" className="skip" onClick={onClose}>
-                Skip
+                {saved.length ? "Cancel" : "Skip"}
               </button>
               <button type="button" className="pri" aria-disabled={busy} onClick={save}>
-                {picked.length || !saved.length ? "Start emails" : "Stop emails"}
+                {!saved.length && on && picked.length ? "Start emails" : "Save"}
               </button>
             </div>
           </>
@@ -346,7 +363,12 @@ export default function Emails({
 
         {step === "done" && (
           <>
-            {picked.length ? (
+            {!on ? (
+              <div>
+                <h2>Emails are off</h2>
+                <p>{saved.length ? "Your markets are kept. Turn emails back on from your account menu any time." : "You can turn them on from your account menu any time."}</p>
+              </div>
+            ) : picked.length ? (
               <>
                 <div>
                   <h2>Emails are on</h2>
@@ -394,7 +416,7 @@ export default function Emails({
             <div className="foot">
               <span className="cntm" />
               <button type="button" className="skip" onClick={() => go("markets")}>
-                {picked.length ? "Change markets" : "Pick markets"}
+                {!on ? "Change settings" : picked.length ? "Change markets" : "Pick markets"}
               </button>
               <button type="button" className="pri" onClick={onClose}>
                 Done
