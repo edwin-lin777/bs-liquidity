@@ -237,8 +237,12 @@ function Detail({
           <span className="nm">{market.name}</span>
         </div>
         <span className="tf">{TF_LABEL[level.timeframe]}</span>
-        <span className={"sd " + sideClass(level)}>{sideText(level)}</span>
-        {level.state === "tapped" && <em className="tp">tapped</em>}
+        <span className={"sd " + sideClass(level)} title={level.side === "high" ? "Equal highs" : "Equal lows"}>{sideText(level)}</span>
+        {level.state === "tapped" && (
+                    <em className="tp" title="Price came back to this level and has not gone past it">
+                      tapped
+                    </em>
+                  )}
         <span className="sp" />
         <Star symbol={market.symbol} on={watched} onToggle={onToggleWatch} />
       </div>
@@ -460,6 +464,8 @@ export default function Board({
   const [settings, setSettings] = useState<EmailSettings>(START_SETTINGS);
   const [emails, setEmails] = useState<EmailStep | null>(null);
   const emailsButton = useRef<HTMLButtonElement>(null);
+  /** True once this page has shown the sign-in box, so the next sign-in is a fresh one and not a remembered one. */
+  const cameThroughWall = useRef(false);
   // Markets can be saved while emails are switched off: then neither "when" choice is set.
   const emailsOn = picks.length > 0 && (settings.daily || settings.new_levels);
   const [menu, setMenu] = useState(false);
@@ -495,10 +501,14 @@ export default function Board({
           // Someone who came for the emails still gets the email choices, once they have signed in.
           if (asked) store(EMAILS_PENDING_KEY, "1");
           // Signed out: the sign-in box goes up and stays up. See `wall` below.
+          cameThroughWall.current = true;
           setEmails("sign");
           return;
         }
-        // Signed in: the sign-in box has done its job, and the board is theirs. Emails are a separate, optional step.
+        // Signed in: the sign-in box has done its job. Someone who just came through it and has no
+        // markets saved is asked about emails next, with a Skip. A remembered member goes straight to the board.
+        const justSignedIn = cameThroughWall.current;
+        cameThroughWall.current = false;
         setEmails((now) => (now === "sign" ? null : now));
         const pending = read(EMAILS_PENDING_KEY) === "1";
         if (pending) store(EMAILS_PENDING_KEY, "");
@@ -508,10 +518,11 @@ export default function Board({
             .then(([markets, choices]) => {
               setPicks(markets);
               setSettings(choices);
+              return markets.length > 0;
             })
-            .catch(() => {})
-            .then(() => {
-              if (asked || pending) setEmails("markets");
+            .catch(() => false)
+            .then((hasMarkets) => {
+              if (asked || pending || (justSignedIn && !hasMarkets)) setEmails("markets");
             });
         }, 0);
       }),
@@ -684,7 +695,7 @@ export default function Board({
             <span>Side</span>
             <span className="rt">Level</span>
             <span className="rt">Away</span>
-            <span>Hits</span>
+            <span>Touches</span>
             <span className="sch">
               Score
               <button
@@ -721,13 +732,17 @@ export default function Board({
                 <MarketIcon symbol={market.symbol} />
                 <span className="mk">
                   <b>{market.symbol}</b>
-                  {level.state === "tapped" && <em className="tp">tapped</em>}
+                  {level.state === "tapped" && (
+                    <em className="tp" title="Price came back to this level and has not gone past it">
+                      tapped
+                    </em>
+                  )}
                 </span>
                 <span className="tf">
                   {TF_LABEL[level.timeframe]}
                   {also.length > 0 && <i>+{also.map((tf) => TF_LABEL[tf]).join(" ")}</i>}
                 </span>
-                <span className={"sd " + sideClass(level)}>{sideText(level)}</span>
+                <span className={"sd " + sideClass(level)} title={level.side === "high" ? "Equal highs" : "Equal lows"}>{sideText(level)}</span>
                 <span className="n">{formatPrice(market, level.price)}</span>
                 <span className="n aw">
                   <Units value={inUnits(market, level.price - statusOf[level.market].last_price, "signed")} />
@@ -777,7 +792,7 @@ export default function Board({
           now !== null && <span className={fresh ? "upd" : "upd off"}>{updatedText(status, now)}</span>
         )}
         <span className="cnt">
-          {fresh} of {status.length} markets
+          {fresh} of {status.length} markets up to date
         </span>
       </footer>
 

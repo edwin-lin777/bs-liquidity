@@ -140,7 +140,7 @@
 
   /* Get emails: sign in, pick markets, done */
   .veil { position: fixed; inset: 0; z-index: 20; display: grid; justify-items: center; align-items: start; padding: 24px; overflow: auto; background: rgba(21, 24, 28, .4); }
-  .ob { margin: auto 0; display: grid; gap: 16px; width: min(var(--w, 440px), 100%); padding: 28px; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 2px 6px rgba(20, 26, 33, .12), 0 24px 60px rgba(20, 26, 33, .28); }
+  .ob { margin: auto 0; max-height: calc(100dvh - 48px); overflow-y: auto; display: grid; gap: 16px; width: min(var(--w, 440px), 100%); padding: 28px; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 2px 6px rgba(20, 26, 33, .12), 0 24px 60px rgba(20, 26, 33, .28); }
   .ob h2 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
   .ob p { margin: 0; color: var(--mut); }
   .ob .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border-radius: 10px; box-shadow: inset 0 0 0 1px #cfd3da; font-weight: 600; }
@@ -171,7 +171,9 @@
   .ob .chip.one::before { border-radius: 50%; }
   .ob .chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
   .ob .chip[aria-pressed="true"]::before { content: "✓"; background: var(--ink); box-shadow: none; }
-  .ob .foot { display: flex; align-items: center; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .ob .foot { display: flex; align-items: center; gap: 14px; }
+  /* Skip and the main button stay on screen however long the dialog is: the box scrolls, this row does not. */
+  .ob .dock { position: sticky; bottom: -28px; z-index: 1; display: grid; gap: 12px; margin: 0 -28px -28px; padding: 16px 28px 20px; border-top: 1px solid var(--line); background: #fff; }
   .ob .foot .cntm { font: 500 13px var(--num); color: var(--mut); margin-right: auto; }
   .ob .foot .skip { padding: 0; }
   /* the on and off switch at the top of the email settings */

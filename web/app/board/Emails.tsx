@@ -17,9 +17,10 @@ import type { Account, Clean, EmailSettings } from "@/lib/account";
 import type { Level, Market, MarketStatus, Timeframe } from "@/lib/data";
 import GoogleButton, { HAS_GOOGLE_BUTTON } from "./GoogleButton";
 import MarketIcon from "./MarketIcon";
+import { store } from "./stored";
 import { GROUPS, TF_LABEL, TIMEFRAMES, byKey, formatPrice, inUnits, levelId, mergeTimeframes, sideClass, sideText } from "./helpers";
 
-/** Set when a signed-out visitor follows the link in an email, so the email choices open once they have signed in. */
+/** Set when the email choices should open once the visitor is signed in: they followed the link in an email, or they are leaving the page to sign in. */
 export const EMAILS_PENDING_KEY = "bs-liquidity.emails-pending";
 
 // The same number the real email shows, LEVELS_PER_MARKET in job/emails.py.
@@ -98,6 +99,8 @@ export default function Emails({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // Someone who never saved a market is asked a plain question, not shown a settings page.
+  const firstTime = !saved.length;
 
   // Move focus into the dialog when a step opens, but not on every tick of a market.
   useEffect(() => {
@@ -130,16 +133,19 @@ export default function Emails({
 
   const withGoogle = () => {
     if (sample) return go("markets");
+    // This way of signing in leaves the page, so the email question has to be remembered for the way back.
+    store(EMAILS_PENDING_KEY, "1");
     attempt(signInWithGoogle);
   };
 
-  // Once this succeeds the board hears about it and takes this box down. Nothing more to do here.
+  // Once this succeeds the board hears about it, takes this box down and asks a new member about emails.
   const withGoogleToken = (token: string, nonce: string) => attempt(() => signInWithGoogleToken(token, nonce));
 
   const withLink = () => {
     if (sample) return go("markets");
     const address = email.trim();
     if (!address.includes("@")) return setNote("Enter your email address.");
+    store(EMAILS_PENDING_KEY, "1");
     attempt(async () => {
       await sendSignInLink(address);
       setNote("Check your inbox for the sign-in link.");
@@ -184,6 +190,11 @@ export default function Emails({
       .map((row) => row.level),
   );
   const names = pickedMarkets.map((m) => m.symbol);
+  const noteLine = (note || sample) && (
+    <p className="note" role="status">
+      {note || "Preview only. Nothing is saved until the board is joined to Supabase."}
+    </p>
+  );
 
   return (
     <div
@@ -245,20 +256,30 @@ export default function Emails({
 
         {step === "markets" && (
           <>
-            <div>
-              <h2>Email settings</h2>
-              <p>
-                Pick the markets, then how you want the emails. Never more than one email a day. Your starred
-                markets are ticked.
-              </p>
-            </div>
-            <button type="button" className="sw" role="switch" aria-checked={on} onClick={() => setOn(!on)}>
-              <span>
-                <b>Email notifications</b>
-                <small>{on ? "On" : "Off. Your markets are kept for when you turn them back on."}</small>
-              </span>
-              <i />
-            </button>
+            {firstTime ? (
+              <div>
+                <h2>Want the cleanest levels by email?</h2>
+                <p>
+                  Pick the markets you trade and we email you their cleanest equal highs and lows. Never more than one
+                  email a day. You can change or stop this any time from the cog at the top right.
+                  {starred.length > 0 && " Your starred markets are ticked."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h2>Email settings</h2>
+                  <p>Pick the markets, then how you want the emails. Never more than one email a day.</p>
+                </div>
+                <button type="button" className="sw" role="switch" aria-checked={on} onClick={() => setOn(!on)}>
+                  <span>
+                    <b>Email notifications</b>
+                    <small>{on ? "On" : "Off. Your markets are kept for when you turn them back on."}</small>
+                  </span>
+                  <i />
+                </button>
+              </>
+            )}
             <div className={on ? "set" : "set off"} inert={!on}>
               {groups.map((group) => {
                 const list = markets.filter((m) => m.market_group === group).map((m) => m.symbol);
@@ -337,6 +358,7 @@ export default function Emails({
                   </div>
                 </div>
               </div>
+              <p className="fine">Every level gets a score out of 100. Cleaner means its touches line up more exactly.</p>
               {!everyDay && settings.timeframes.includes("15m") && (
                 <p className="fine">The email goes out once a day, so a new 15m level can be gone before you read it.</p>
               )}
@@ -349,14 +371,18 @@ export default function Emails({
                 </button>
               </p>
             )}
-            <div className="foot">
-              <span className="cntm">{on ? count(picked.length) : "Emails off"}</span>
-              <button type="button" className="skip" onClick={onClose}>
-                {saved.length ? "Cancel" : "Skip"}
-              </button>
-              <button type="button" className="pri" aria-disabled={busy} onClick={save}>
-                {!saved.length && on && picked.length ? "Start emails" : "Save"}
-              </button>
+            <div className="dock">
+              {noteLine}
+              <div className="foot">
+                <span className="cntm">{!on ? "Emails off" : picked.length ? count(picked.length) : "Pick at least one market"}</span>
+                <button type="button" className="skip" onClick={onClose}>
+                  {firstTime ? "Skip" : "Cancel"}
+                </button>
+                {/* A first-timer with nothing picked has nothing to start. Later, saving no markets is how emails stop. */}
+                <button type="button" className="pri" aria-disabled={busy || (firstTime && !picked.length)} onClick={save}>
+                  {firstTime ? "Start emails" : "Save"}
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -366,7 +392,7 @@ export default function Emails({
             {!on ? (
               <div>
                 <h2>Emails are off</h2>
-                <p>{saved.length ? "Your markets are kept. Turn emails back on from your account menu any time." : "You can turn them on from your account menu any time."}</p>
+                <p>{saved.length ? "Your markets are kept. Turn emails back on any time from the cog at the top right." : "You can turn them on any time from the cog at the top right."}</p>
               </div>
             ) : picked.length ? (
               <>
@@ -413,23 +439,22 @@ export default function Emails({
                 <p>Emails are off.</p>
               </div>
             )}
-            <div className="foot">
-              <span className="cntm" />
-              <button type="button" className="skip" onClick={() => go("markets")}>
-                {!on ? "Change settings" : picked.length ? "Change markets" : "Pick markets"}
-              </button>
-              <button type="button" className="pri" onClick={onClose}>
-                Done
-              </button>
+            <div className="dock">
+              {noteLine}
+              <div className="foot">
+                <span className="cntm" />
+                <button type="button" className="skip" onClick={() => go("markets")}>
+                  {!on ? "Change settings" : picked.length ? "Change markets" : "Pick markets"}
+                </button>
+                <button type="button" className="pri" onClick={onClose}>
+                  Done
+                </button>
+              </div>
             </div>
           </>
         )}
 
-        {(note || sample) && (
-          <p className="note" role="status">
-            {note || "Preview only. Nothing is saved until the board is joined to Supabase."}
-          </p>
-        )}
+        {step === "sign" && noteLine}
       </div>
     </div>
   );
