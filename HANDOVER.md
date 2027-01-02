@@ -46,7 +46,7 @@ The site is at `https://www.bs-liquidity.com`. The address without `www` forward
 
 | Part | State |
 |---|---|
-| Board (`/board`) | Live, on real levels from Supabase. Needs a sign-in: a signed-out visitor sees it blurred behind a sign-in box that cannot be closed, and after signing in with Google goes straight to the board. A soft wall, so the levels are still readable from the database |
+| Board (`/board`) | Live, on real levels from Supabase. Needs a sign-in: a signed-out visitor sees it blurred behind a sign-in box that cannot be closed, and after signing in with Google is asked once about emails, with a Skip, then gets the board. A soft wall, so the levels are still readable from the database |
 | Landing page (`/`) | Live |
 | Privacy and terms (`/privacy`, `/terms`) | Live |
 | Google sign-in | Live, and open to anyone with a Google account |
@@ -61,7 +61,7 @@ The site is at `https://www.bs-liquidity.com`. The address without `www` forward
 | `job/scan.py` | Finds the levels and saves them. Owned by the backend work |
 | `job/emails.py` | Sends the emails. All its settings are at the top |
 | `job/tests/` | 176 tests: `test_levels.py`, `test_scan.py`, `test_emails.py` |
-| `supabase/migrations/` | Files 001 to 007. All seven have been run in the live database |
+| `supabase/migrations/` | Files 001 to 008. All eight have been run in the live database. 008 is the `email_choices` view, run 2027-01-02 |
 | `supabase/email_templates/` | Two sign-in emails to paste into Supabase. Not pasted yet |
 | `.github/workflows/scan.yml` | The scan's timer |
 | `.github/workflows/emails.yml` | Runs the emails after every scan, and at 06:00 UTC |
@@ -96,7 +96,7 @@ The secret key and the Resend key never go in `web/`. Without `web/.env.local` t
 
 ## 4. How the emails work
 
-- Emails are optional. A signed-in user opens the cog at the top right of the board, then "Email settings", and picks markets in that dialog. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
+- Emails are optional. Someone who has just signed in through the wall and has no markets saved is shown the email page once, headed "Want the cleanest levels by email?", with Skip and "Start emails". A member whose browser remembers them is not asked again. Any time later, a signed-in user opens the cog at the top right of the board, then "Email settings", and picks markets in that dialog. Then one choice of when (every day, or only on days a new level appears), which timeframes, and how clean.
 - Nobody gets more than one levels email a day. The `emails` table allows one row per user per day, so the database enforces it.
 - A new user also gets one welcome email, once.
 - What counts as "new" is judged on the database's clock, not the computer's.
@@ -150,6 +150,11 @@ To cut that down, the wall also asks Google for its one-click prompt ("Continue 
 
 Not proven yet:
 
+- The email page after a real Google sign-in (added 2027-01-02). It was tested with a stand-in session: the page opens after sign-in, Skip closes it, and a reload does not bring it back. Nobody has yet come through it with a real account and pressed "Start emails".
 - Saving an email choice from the dialog while signed in.
 - The settings cog, its menu and the emails on and off switch (added 2026-12-31). They pass the type check and were checked as a still picture, but nobody has used them signed in yet.
 - Edwin's Supabase "Site URL" and "Redirect URLs" settings. He set them. They cannot be read from outside.
+
+## 7. Seeing what users chose
+
+`email_choices` is a view in Supabase (file 008). It has one row per user: their email, when they joined, a status (`never set up`, `on: every day`, `on: new levels only` or `off`), their markets, timeframes, how clean, and how many emails they were sent. Open it under Table Editor. It stores nothing, so it is always up to date. Only the dashboard and the script can read it. The site cannot.

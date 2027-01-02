@@ -5,7 +5,7 @@
 | Step | State |
 |---|---|
 | 1. The board's key | Done. The live board reads real levels |
-| 2. The tables | Done: files 005, 006 and 007 are run |
+| 2. The tables | Done: files 005, 006, 007 and 008 are run |
 | 3. Google login | Done, and the Google app is published ("In production") |
 | 4. Where the site lives | Done by Edwin in Supabase. Not checked from outside |
 | 5. Resend key and a test email | Done |
@@ -53,6 +53,8 @@ It makes three tables:
 After this, **Table Editor**, `users` shows everyone who has signed in.
 
 Then do the same with `supabase/migrations/006_welcome.sql` and `supabase/migrations/007_email_settings.sql`. 007 adds the table for each user's email choices (daily or new levels, timeframes, how clean), and the time each level was first found. Run 007 before the matching script is pushed, because the script reads those columns.
+
+Last, run `supabase/migrations/008_email_choices.sql` the same way. It adds no table. It adds a view called `email_choices` that shows, one row per user, which markets and settings they chose. Find it under Table Editor.
 
 About 006: It adds one column to `users`, `welcomed`, which records when each user got the welcome email. Until it is run, the welcome is skipped and the run ends red, but the daily email still goes out.
 

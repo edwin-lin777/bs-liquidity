@@ -172,7 +172,7 @@ job/
   emails.py          sends the emails
   tests/             tests for both
 supabase/
-  migrations/        the database tables, 001 to 007
+  migrations/        the database tables, 001 to 008
   email_templates/   the two sign-in emails
 .github/workflows/
   scan.yml           the scan's timer

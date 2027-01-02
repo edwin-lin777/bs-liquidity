@@ -136,3 +136,5 @@ Backend note: if the first version ships with auto ± only, the ± stepper is hi
 - Level states (tapped, swept, broken) are not shown in the mockup. It only lists untouched levels.
 - Whether the board gets a more professional rework (see `DESIGN.md`).
 - Points raised in the landing chat about the current board: it is pill-heavy, shows the same level twice on different timeframes (EURUSD 1.10082 on 1D and 4H), uses cryptic unit letters, and has no data-freshness note.
+
+Added 2027-01-02: the email question after sign-in. Someone who has just signed in through the wall and has no markets saved gets the email page next, headed "Want the cleanest levels by email?", with Skip and "Start emails". A remembered member goes straight to the board. The Skip and main button row stays on screen while the page scrolls. Small wording fixes from a new-user read-through: the table column "Hits" is now "Touches" to match the panel, the status bar says "11 of 25 markets up to date", and "tapped", EQH and EQL explain themselves on hover.
